@@ -75,6 +75,23 @@ test('ten recorded pages and overlapping API results form one searchable invento
   assert.equal(tree(slots.get('lighthouse_list_instances')({ ...result(pages[0].data.meta), callId: 'call-1' })).some(n => n.props?.className === 'lex-list'), false)
   assert.match(words(tree(slots.get(nodes[1].kind)({ node: nodes[1] }))), /1 台/)
 })
+test('row actions queue read-only queries for the exact session, region and instance only on click', async () => {
+  const sent = []
+  const sessions = { binding: id => id === 'owner' && { session: { async prompt(parts, mode) { sent.push([parts[0].text, mode]); return { ok: true } } } } }
+  const { definitions, slots } = harness({ conversation: true, sessions })
+  const [node] = replay(definitions.get('lighthouse-inventory-view'), [event(curated([{ ...row(1), instanceName: 'same' }]), 1), event({ ...curated([{ ...row(2), instanceName: 'same' }]), regionsQueried: ['ap-tokyo'] }, 2)])
+  const actions = (allowed, owner = 'owner') => tree(slots.get(node.kind)({ node, sessionId: owner, useAccess: key => allowed && key === 'session/prompt' })).filter(n => n.type === 'button' && /查看详情|查看监控/.test(words(tree(n.children))))
+  const enabled = actions(true)
+  assert.equal(enabled.length, 4)
+  assert.equal(sent.length, 0)
+  await enabled[0].props.onClick(); await enabled[3].props.onClick()
+  assert.equal(sent.length, 2)
+  assert.match(sent[0][0], /lighthouse_describe_instances.*ap-seoul.*lhins-test1/)
+  assert.match(sent[1][0], /lighthouse_get_monitor_data.*ap-tokyo.*lhins-test2/)
+  assert.equal(sent[1][1], 'queue')
+  for (const b of actions(false)) { assert.equal(b.props.disabled, true); await b.props.onClick() }
+  assert.equal(sent.length, 2)
+})
 test('monitor view keeps zero and isolated samples, breaks gaps and shows peak time in UTC', () => {
   const view = harness().slots.get('lighthouse_get_monitor_data')
   const nodes = tree(view(result(monitor)))

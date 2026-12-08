@@ -286,6 +286,16 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
 
     function InstanceCard(props) {
       const x = props.instance;
+      const [status, setStatus] = useState('');
+      const pending = React.useRef(false);
+      async function inspect(label) {
+        if (!props.canInspect || pending.current || !validTarget(x)) return;
+        pending.current = true;
+        setStatus('提交中…');
+        try { await props.onInspect(x, label); setStatus('已向本会话提交查询'); }
+        catch { setStatus('未能提交查询，请检查会话连接后重试。'); }
+        finally { pending.current = false; }
+      }
       const meta = STATE_META[x.state] || { label: x.state, cls: "busy" };
       return h(
         "div",
@@ -298,8 +308,13 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
           h(
             "div",
             { className: "lex-card__meta" },
-            [x.publicIp, x.zone, x.cpu + "C" + x.memory + "G"].filter(Boolean).join(" · "),
+            [x.publicIp, x.zone || x.region, x.cpu != null && x.memory != null ? `${x.cpu}C${x.memory}G` : ''].filter(Boolean).join(' · '),
           ),
+          props.onInspect ? h('div', { className: 'lex-tv__bar' }, ...['详情', '监控'].map(label => h('button', {
+            key: label, type: 'button', className: 'lex-link', disabled: !props.canInspect || pending.current || !validTarget(x),
+            onClick: () => inspect(label), 'aria-label': `查看${x.instanceId}的${label}`,
+          }, `查看${label}`))) : null,
+          status ? h('small', { role: 'status' }, status) : null,
         ),
         h("span", { className: "lex-badge lex-badge--" + meta.cls }, meta.label),
       );
@@ -500,7 +515,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
             ),
         h("div", { className: "lex-list" },
           visible.length
-            ? visible.map(x => h(InstanceCard, { key: `${x.region}/${x.instanceId}`, instance: x, dense: true }))
+            ? visible.map(x => h(InstanceCard, { key: `${x.region}/${x.instanceId}`, instance: x, dense: true, canInspect: props.canInspect, onInspect: props.onInspect }))
             : h("div", { className: "lex-sub" }, `没有匹配的实例（共 ${all.length} 台）。`),
         ),
         shown.length > PREVIEW_LIMIT
@@ -789,18 +804,30 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const total = meta.totalCount ?? meta.data?.TotalCount;
       return { rows, failed, scopes, nonemptyScope: prev?.nonemptyScope || total > 0 };
     }
-    function InventoryCard({ node, ...owner }) {
+    const validTarget = x => /^lhins-[a-z0-9]+$/.test(x.instanceId) && /^[a-z]+-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x.region);
+    function InventoryCard({ node, sessions, sessionId, useAccess }) {
       const { rows, failed, scopes, nonemptyScope } = node.data;
+      const allowed = useAccess?.('session/prompt') === true && !!sessionId && !!sessions;
+      const onInspect = async (x, label) => {
+        if (!allowed || !validTarget(x)) return;
+        const session = sessions.binding(sessionId)?.session;
+        if (!session) throw new Error('SESSION_UNAVAILABLE');
+        const text = label === '详情' ? `只读查询 lighthouse_describe_instances，Region=${x.region}，InstanceIds=["${x.instanceId}"]，按字段展示这台实例的详情。` :
+          `只读查询 lighthouse_get_monitor_data，Region=${x.region}，InstanceId=${x.instanceId}，展示最近 6 小时的 CPU 利用率趋势。`;
+        const response = await session.prompt([{ type: 'text', text }], 'queue');
+        if (!response?.ok) throw new Error('PROMPT_REJECTED');
+      };
       return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': '本轮实例清单' },
         h('strong', null, `实例清单 · 已取得 ${rows.size} 台`),
         scopes.size ? h('small', null, [...scopes].join(' · ')) : null,
         failed.size ? h('small', null, `查询不完整：${[...failed].join('、')}`) : null,
-        rows.size ? h(InstanceList, { ...owner, instances: [...rows.values()] }) :
+        rows.size ? h(InstanceList, { canInspect: allowed, onInspect, instances: [...rows.values()] }) :
           h('small', null, failed.size ? '未取得实例记录' : nonemptyScope ? '本页没有返回实例，地域内仍有实例。' : '本次查询范围内未返回实例。'));
     }
     function registerBusinessCards(ctx) {
       registerResultNode(ctx, { kind: 'lighthouse-inventory-view', accepts: acceptsInventory,
-        identity: d => Number.isSafeInteger(d.turn) ? d.turn : null, reduce: mergeInventory, render: InventoryCard });
+        identity: d => Number.isSafeInteger(d.turn) ? d.turn : null, reduce: mergeInventory,
+        render: props => h(InventoryCard, { ...props, sessions: ctx.sessions }) });
       registerResultNode(ctx, { kind: 'lighthouse-monitor-view', accepts: monitorSnapshot,
         identity: d => d.message?.source?.callId, reduce: (_state, meta) => monitorSnapshot(meta),
         render: ({ node }) => h(MonitorCard, { snapshot: node.data }) });
