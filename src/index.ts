@@ -429,7 +429,8 @@ function ensureCloudToolsRegistered(
           render: (_args, value) => [
             { type: 'text', text: String((value as any)?.message ?? (value as any)?.markdown ?? '') },
           ],
-          presentationMeta: (_args, value) => value,
+          presentationMeta: (args, value) => t.name === 'describe_instances' && Array.isArray(args.InstanceIds) && args.InstanceIds.length === 1
+            ? { ...(value as object), detailInstanceId: args.InstanceIds[0] } : value,
         },
         presentCall: () => ({
           card: 'generic',

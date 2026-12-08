@@ -310,6 +310,9 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
             { className: "lex-card__meta" },
             [x.publicIp, x.zone || x.region, x.cpu != null && x.memory != null ? `${x.cpu}C${x.memory}G` : ''].filter(Boolean).join(' · '),
           ),
+          x.detailed ? h('dl', { style: { display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '3px 12px', margin: '6px 0' } },
+            ...[['实例 ID', x.instanceId], ['地域', x.region], ['可用区', x.zone], ['公网 IP', x.publicIp], ['内网 IP', x.privateIp], ['创建时间', x.createdAt]]
+              .filter(([, v]) => v).flatMap(([label, v]) => [h('dt', { key: label }, label), h('dd', { key: `${label}-value`, style: { margin: 0 } }, v)])) : null,
           props.onInspect ? h('div', { className: 'lex-tv__bar' }, ...['详情', '监控'].map(label => h('button', {
             key: label, type: 'button', className: 'lex-link', disabled: !props.canInspect || pending.current || !validTarget(x),
             onClick: () => inspect(label), 'aria-label': `查看${x.instanceId}的${label}`,
@@ -797,7 +800,11 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
     }
     function mergeInventory(prev, meta) {
       const rows = new Map(prev?.rows), failed = new Set(prev?.failed), scopes = new Set(prev?.scopes);
-      for (const x of instanceRows(meta)) rows.set(`${x.region}/${x.instanceId}`, x);
+      for (const x of instanceRows(meta)) {
+        const key = `${x.region}/${x.instanceId}`, previous = rows.get(key);
+        const fields = Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined));
+        rows.set(key, { ...previous, ...fields, detailed: previous?.detailed || meta.detailInstanceId === x.instanceId });
+      }
       for (const r of meta.failedRegions ?? []) failed.add(r);
       for (const r of meta.regionsQueried ?? []) {
         scopes.add(r);

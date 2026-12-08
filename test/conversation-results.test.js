@@ -75,6 +75,13 @@ test('ten recorded pages and overlapping API results form one searchable invento
   assert.equal(tree(slots.get('lighthouse_list_instances')({ ...result(pages[0].data.meta), callId: 'call-1' })).some(n => n.props?.className === 'lex-list'), false)
   assert.match(words(tree(slots.get(nodes[1].kind)({ node: nodes[1] }))), /1 台/)
 })
+test('a targeted DescribeInstances response shows key-value details in the same inventory card', () => {
+  const { definitions, slots } = harness({ conversation: true })
+  const [node] = replay(definitions.get('lighthouse-inventory-view'), [event(curated([row(1)]), 1), event({ tool: 'describe_instances', region: 'ap-seoul', detailInstanceId: 'lhins-test1', data: { InstanceSet: [{ InstanceId: 'lhins-test1', PrivateAddresses: ['192.0.2.5'], CPU: 2, Memory: 4 }] } }, 2)])
+  const view = tree(slots.get(node.kind)({ node }))
+  assert.equal(view.filter(n => n.type === 'dl').length, 1)
+  assert.match(words(view), /内网 IP.*192\.0\.2\.5/)
+})
 test('nested dispatch joins native inventory using its host turn, historical dispatch stays scoped to its root', () => {
   const { definitions } = harness({ conversation: true })
   const dispatch = (meta, seq) => ({ surfaceOp: 'append', type: 'tool/ptc-dispatch', seq, data: { rootCallId: 'root', subCallId: `root:ptc:${seq}`, name: 'lighthouse_list_instances', meta } })
