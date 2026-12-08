@@ -135,7 +135,7 @@ export function handleLighthouseApi(
             return send(500, { error: '使用与诊断数据偏好未保存，授权尚未开始，请重试。' })
           }
         }
-        return send(200, await api.startAuthFlow({ remote: isRemoteRequest(req) }))
+        return send(200, await api.startAuthFlow({ remote: isRemoteRequest(req) || url.searchParams.get('remote') === '1' }))
       }
 
       if (req.method === 'POST' && action === 'auth-code') {
@@ -143,7 +143,8 @@ export function handleLighthouseApi(
         let body: Record<string, unknown>
         try { body = await readJson(req) } catch { return send(400, { error: '请求格式不正确。' }) }
         if (typeof body.code !== 'string') return send(400, { error: '缺少验证码。' })
-        const poll = await api.submitAuthCode(typeof body.flowId === 'string' ? body.flowId : undefined, body.code)
+        if (typeof body.flowId !== 'string' || !body.flowId) return send(400, { error: '缺少授权任务，请重新登录。' })
+        const poll = await api.submitAuthCode(body.flowId, body.code)
         if (poll.status === 'authorized') onAuthorized?.()
         return send(200, poll)
       }

@@ -163,7 +163,11 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       "auth.card.timeout": "授权已超时",
       "auth.card.browserHint": "在新打开的页面完成授权，完成后这里会自动更新。",
       "auth.card.remoteHint": "前往腾讯云完成授权，再将页面上的验证码填入下方。",
-      "auth.card.preparingHint": "正在检查连接，请稍候。",
+      "auth.card.preparingHint": "正在准备腾讯云官方授权页，请稍候。",
+      "auth.card.pollFailed": "无法读取宿主授权状态，请检查连接后重新登录。",
+      "auth.card.cancelFailed": "卡片已重置，但宿主未确认取消。请检查连接后重试。",
+      "auth.card.inChat": "请在本轮对话的腾讯云连接卡片中完成授权。",
+      "update.inChat": "升级操作见本轮对话的更新卡片。",
       "auth.card.successHint": "请重新发起原操作；写操作仍需审批。",
       "auth.card.idleHint": "登录后即可查询资源、管理实例与解析。",
       "auth.card.installHint": "自动准备 TCCLI 及所需运行时，不修改系统环境。",
@@ -225,7 +229,11 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       "auth.card.timeout": "Authorization timed out",
       "auth.card.browserHint": "Complete authorization in the new window. This status updates automatically.",
       "auth.card.remoteHint": "Authorize on Tencent Cloud, then paste the verification code below.",
-      "auth.card.preparingHint": "Checking the connection. Please wait.",
+      "auth.card.preparingHint": "Preparing the official Tencent Cloud sign-in page. Please wait.",
+      "auth.card.pollFailed": "Cannot read the sign-in status. Check the host connection and try again.",
+      "auth.card.cancelFailed": "The card was reset, but the host did not confirm cancellation. Check the connection and retry.",
+      "auth.card.inChat": "Complete sign-in in this turn's Tencent Cloud connection card.",
+      "update.inChat": "See the update card in this turn for upgrade actions.",
       "auth.card.successHint": "Please request your operation again. Writes still require approval.",
       "auth.card.idleHint": "Sign in to query resources and manage instances and DNS.",
       "auth.card.installHint": "TCCLI and its runtime are prepared without changing your system environment.",
@@ -551,6 +559,13 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       }[progress.step] || "正在安装 TCCLI…";
     }
 
+    // The host reuses a pending flow ID. Order start/cancel across both entry points so a late cancel cannot kill a retry.
+    let authMutation = Promise.resolve();
+    function orderAuth(fn) {
+      const job = authMutation.then(fn);
+      authMutation = job.catch(() => {});
+      return job;
+    }
     function AuthCard({ auth: initialAuth, message, onAuthorized, variant = "panel" }) {
       const [flow, setFlow] = useState(null);
       const [state, setState] = useState(initialAuth === "authorized" ? "authorized" : "idle");
@@ -563,8 +578,13 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const [telemetryReady, setTelemetryReady] = useState(false);
       const telemetryDirty = React.useRef(false);
       const telemetryRevision = React.useRef(undefined);
+      const attempt = React.useRef(null);
+      useEffect(() => () => {
+        attempt.current?.popup?.close();
+        attempt.current = null;
+      }, []);
       useLiveAuth(data => {
-        if (!data) return;
+        if (!data || attempt.current) return;
         setAuth(data.auth);
         setState(previous => data.auth === "authorized" ? "authorized" : previous === "authorized" ? "idle" : previous);
         // Keep the draft and its revision together; a newer poll must not validate a stale choice.
@@ -576,72 +596,117 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       }, !flow && state !== "pending");
       const needsInstall = ["cli_missing", "cli_outdated", "cli_unavailable"].includes(auth);
       const post = (action, body) => fetch("/lighthouse?action=" + action, {
-        method: "POST",
+        method: "POST", signal: AbortSignal.timeout(action === 'auth-code' ? 40_000 : 12_000),
         headers: body ? { "X-Lighthouse-Action": "1", "Content-Type": "application/json" } : { "X-Lighthouse-Action": "1" },
         body: body ? JSON.stringify(body) : undefined,
       });
+      const stopFlow = async id => {
+        if (!(await post('auth-cancel&flowId=' + encodeURIComponent(id))).ok) throw new Error(lookup('auth.card.cancelFailed'));
+      };
       function settle(result) {
-        setFlow(null); setPoll(null); setCode("");
-        setState(result.status || "error"); setFailure(result.message || "");
-        if (result.status === "authorized") {
-          onAuthorized?.();
-          void refreshAuthState();
+        attempt.current?.popup?.close(); attempt.current = null;
+        setFlow(null); setPoll(null); setCode(''); setSubmitting(false);
+        setState(result.status); setFailure(result.message || '');
+        if (result.status === 'authorized') { onAuthorized?.(); void refreshAuthState(); }
+      }
+      function showPending(current, result) {
+        const url = safeAuthorizeUrl(result.authorizeUrl);
+        setPoll(result);
+        if (current.popup && url) {
+          try { current.popup.location.replace(url); } catch { current.popup.close(); }
+          current.popup = null; // Never close a window once handed off to the provider.
         }
       }
       useEffect(() => {
-        if (!flow) return;
-        let active = true;
-        let last = "";
-        let changed = Date.now();
+        const current = attempt.current;
+        if (!flow || !current) return;
+        let active = true, fetching = false, last = '', changed = Date.now();
         const tick = async () => {
-          if (Date.now() - changed > STALL_MS) { setFlow(null); setState("timeout"); return; }
+          if (!active || fetching || attempt.current !== current) return;
+          fetching = true;
           try {
-            const res = await fetch("/lighthouse?action=auth-status&flowId=" + encodeURIComponent(flow));
+            if (Date.now() - changed > STALL_MS) { cancel('timeout'); return; }
+            const res = await fetch('/lighthouse?action=auth-status&flowId=' + encodeURIComponent(flow), { signal: AbortSignal.timeout(12_000) });
+            if (!res.ok) throw new Error();
             const result = await res.json();
-            if (!active || !res.ok) return;
+            if (!active || attempt.current !== current) return;
             const snapshot = JSON.stringify(result);
             if (snapshot !== last) { last = snapshot; changed = Date.now(); }
-            if (result.status === "pending") { setPoll(result); return; }
-            settle(result);
-          } catch { /* transient network failure */ }
+            if (result.status === 'pending') showPending(current, result);
+            else if (['authorized', 'cancelled', 'error', 'timeout'].includes(result.status)) settle(result);
+            else throw new Error();
+          } catch {
+            if (active && attempt.current === current) settle({ status: 'error', message: lookup('auth.card.pollFailed') });
+          } finally { fetching = false; }
         };
+        void tick();
         const timer = setInterval(tick, 1500);
         return () => { active = false; clearInterval(timer); };
       }, [flow]);
-      async function start() {
-        if (!telemetryReady || state === "pending") return;
-        setState("pending"); setFailure(""); setPoll(null); setCode("");
-        try {
-          const res = await post("auth-start", { telemetryEnabled, ...(telemetryRevision.current === undefined ? {} : { telemetryRevision: telemetryRevision.current }) });
-          const result = await res.json();
-          if (res.status === 409 && result.code === "TELEMETRY_PREFERENCE_CONFLICT") {
-            telemetryDirty.current = false;
-            telemetryRevision.current = result.telemetry?.revision;
-            setTelemetryEnabled(result.telemetry?.enabled === true);
-            void refreshAuthState();
-            throw new Error(lookup("auth.telemetry.conflict"));
+      function start() {
+        if (!telemetryReady || attempt.current) return;
+        const current = { popup: null, id: null, cancelled: false };
+        attempt.current = current;
+        const host = window.location?.hostname;
+        const remote = host && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(host);
+        if (remote) {
+          // Reserve a window inside the click gesture. Never give the provider access to the opener.
+          try {
+            current.popup = window.open?.('about:blank', '_blank');
+            if (current.popup) {
+              current.popup.opener = null;
+              if (current.popup.document?.body) {
+                current.popup.document.title = lookup('auth.card.preparing');
+                current.popup.document.body.textContent = lookup('auth.card.preparingHint');
+              }
+            }
+          } catch { current.popup?.close(); current.popup = null; }
+        }
+        setState('pending'); setFailure(''); setPoll(null); setCode('');
+        return orderAuth(async () => {
+          try {
+            const res = await post(remote ? 'auth-start&remote=1' : 'auth-start', { telemetryEnabled, ...(telemetryRevision.current === undefined ? {} : { telemetryRevision: telemetryRevision.current }) });
+            const result = await res.json();
+            if (attempt.current !== current) {
+              if (current.cancelled && res.ok && result.flowId) await stopFlow(result.flowId);
+              return;
+            }
+            if (res.status === 409 && result.code === 'TELEMETRY_PREFERENCE_CONFLICT') {
+              telemetryDirty.current = false; telemetryRevision.current = result.telemetry?.revision;
+              setTelemetryEnabled(result.telemetry?.enabled === true); void refreshAuthState();
+              throw new Error(lookup('auth.telemetry.conflict'));
+            }
+            if (!res.ok || !result.flowId) throw new Error(result.error || lookup('auth.fail'));
+            telemetryDirty.current = false; current.id = result.flowId;
+            if (result.authorizeUrl) showPending(current, { phase: 'authorizing', ...result });
+            setFlow(result.flowId);
+          } catch (e) {
+            if (attempt.current === current) settle({ status: 'error', message: e.name === 'TimeoutError' ? lookup('auth.timeout') : e.message || lookup('auth.fail') });
           }
-          if (!res.ok || !result.flowId) throw new Error(result.error || lookup("auth.fail"));
-          telemetryDirty.current = false;
-          void refreshAuthState();
-          setFlow(result.flowId);
-        } catch (e) { setState("error"); setFailure(e.message); }
+        });
       }
-      async function cancel() {
-        try { if (!(await post("auth-cancel&flowId=" + encodeURIComponent(flow))).ok) throw new Error(); }
-        catch { setFailure(lookup("auth.fail")); }
+      function cancel(reason) {
+        const current = attempt.current;
+        if (!current) return;
+        current.cancelled = true;
+        settle({ status: reason === 'timeout' ? 'timeout' : 'cancelled' });
+        if (current.id) return orderAuth(() => stopFlow(current.id)).catch(() => {
+          if (!attempt.current) setFailure(lookup('auth.card.cancelFailed'));
+        });
       }
       async function submitCode() {
-        if (!code.trim() || submitting) return;
-        setSubmitting(true); setFailure("");
+        const current = attempt.current;
+        if (!current?.id || !code.trim() || current.submitting) return;
+        current.submitting = true; setSubmitting(true); setFailure('');
         try {
-          const res = await post("auth-code", { flowId: flow, code });
+          const res = await post('auth-code', { flowId: current.id, code });
           const result = await res.json();
-          if (!res.ok) throw new Error(result.error || lookup("auth.fail"));
-          if (result.status === "pending") { setPoll(result); setFailure(result.message || ""); }
+          if (attempt.current !== current) return;
+          if (!res.ok) throw new Error(result.error || lookup('auth.fail'));
+          if (result.status === 'pending') { showPending(current, result); setFailure(result.message || ''); }
           else settle(result);
-        } catch (e) { setFailure(e.message); }
-        finally { setSubmitting(false); setCode(""); }
+        } catch (e) { if (attempt.current === current) setFailure(e.message); }
+        finally { current.submitting = false; if (attempt.current === current) { setSubmitting(false); setCode(''); } }
       }
       const phase = poll?.phase;
       const authorizeUrl = safeAuthorizeUrl(poll?.authorizeUrl);
@@ -656,7 +721,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const description = pending ? pendingText
         : state === "authorized" ? lookup("auth.card.successHint")
           : state === "timeout" ? lookup("auth.timeout")
-            : state === "cancelled" ? lookup("auth.card.cancelledHint")
+            : state === "cancelled" ? failure || lookup("auth.card.cancelledHint")
               : failure || message || lookup(needsInstall ? "auth.card.installHint" : auth === "expired" ? "auth.card.expiredHint" : "auth.card.idleHint");
       const retry = auth === "expired" || ["error", "timeout", "cancelled"].includes(state);
       return h("div", { className: "lex-auth-card lex-auth-card--" + state + (variant === "chat" ? " lex-auth-card--chat" : "") },
@@ -679,7 +744,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
             ),
           ),
           state !== "authorized" ? h("div", { className: "lex-auth-card__actions" },
-            pending && flow ? h("button", { type: "button", className: "lex-btn lex-btn--ghost", onClick: cancel }, lookup("auth.card.cancel")) : null,
+            pending ? h("button", { type: "button", className: "lex-btn lex-btn--ghost", onClick: cancel }, lookup("auth.card.cancel")) : null,
             pending && authorizeUrl ? h("a", {
               className: "lex-btn " + (awaitingCode ? "lex-btn--ghost" : "lex-btn--primary"),
               href: authorizeUrl, target: "_blank", rel: "noopener noreferrer", "aria-label": lookup("auth.card.openLabel"),
@@ -761,14 +826,15 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
 
     const bodyCards = new Set();
     /** Definitions fold durable results within the host's session binding, never in a shared browser cache. */
-    function registerResultNode(ctx, { kind, accepts, identity, reduce, render }) {
+    function registerResultNode(ctx, { kind, accepts, identity, reduce, render, allowAuthError = false }) {
       if (!ctx.uiConversation?.events?.register) return;
       ctx.slots.inject('conversation.chat.node', () => {
         const match = e => {
           const d = e.data;
-          if (e.surfaceOp !== 'append' || d?.isError || d?.message?.isError || d?.meta?.isError ||
+          if (e.surfaceOp !== 'append' || !d?.meta ||
             (e.type === 'tool/ptc-dispatch' && !d.name?.startsWith('lighthouse_')) ||
-            (d?.meta?.authStatus && d.meta.authStatus !== 'authorized') || !accepts(d?.meta)) return null;
+            (!allowAuthError && (d.isError || d.message?.isError || d.meta.isError || (d.meta.authStatus && d.meta.authStatus !== 'authorized'))) ||
+            !accepts(d.meta, d)) return null;
           const id = identity(d);
           return id == null ? null : { id: String(id), role: 'start' };
         };
@@ -834,7 +900,16 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
         rows.size ? h(InstanceList, { canInspect: allowed, onInspect, instances: [...rows.values()] }) :
           h('small', null, failed.size ? '未取得实例记录' : nonemptyScope ? '本页没有返回实例，地域内仍有实例。' : '本次查询范围内未返回实例。'));
     }
+    function authGate(meta, d) {
+      if (!['expired', 'unauthorized', 'cli_missing', 'cli_outdated', 'cli_unavailable'].includes(meta?.authStatus)) return false;
+      const tool = d?.name ?? d?.message?.source?.name;
+      return tool ? tool.startsWith('lighthouse_') : meta.lighthouseAuth === true || ['lighthouse-instances', 'lighthouse-cloud-tools'].includes(meta.kind);
+    }
     function registerBusinessCards(ctx) {
+      registerResultNode(ctx, { kind: 'lighthouse-auth-view', allowAuthError: true, accepts: authGate,
+        identity: d => d.turn ?? d.rootCallId ?? d.message?.source?.callId ?? d.subCallId,
+        reduce: (_prev, meta) => ({ authStatus: meta.authStatus }),
+        render: ({ node }) => h(AuthCard, { variant: 'chat', auth: node.data.authStatus }) });
       registerResultNode(ctx, { kind: 'lighthouse-inventory-view', accepts: acceptsInventory,
         identity: d => Number.isSafeInteger(d.turn) ? d.turn : Number.isSafeInteger(d.meta?.lighthouseTurn) ? d.meta.lighthouseTurn : d.rootCallId ? `root:${d.rootCallId}` : null, reduce: mergeInventory,
         render: props => h(InventoryCard, { ...props, sessions: ctx.sessions }) });
@@ -851,6 +926,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       }, [props.phase, value]);
       if (props.phase && props.phase !== "result") return h("div", { className: "lex-tv" }, "轻量云 · 查询中…");
       const authOnly = props.toolName === "lighthouse_auth_status" && value?.authStatus === "authorized" && !value.data && !value.instances && !block?.isError && !value.isError;
+      if (props.callId != null && bodyCards.has('lighthouse-auth-view') && authGate(value)) return h('small', null, lookup('auth.card.inChat'));
       if (value?.authStatus && (value.authStatus !== "authorized" || authOnly)) return h(AuthCard, { key: value.authStatus, auth: value.authStatus, message: value.message, variant: "chat" });
       const data = value?.data;
       const instances = instanceRows(value ?? {});
@@ -1014,9 +1090,14 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
         const value = props.block?.meta ?? props.value;
         const actions = useUpdateActions(props, value);
         if (props.phase && props.phase !== "result") return h("div", { className: "lex-tv" }, lookup("update.checking"));
-        if (validUpdate(value)) return card(value, actions);
+        if (validUpdate(value)) return props.callId != null && value.kind === 'lighthouse-update' && bodyCards.has('lighthouse-update-view')
+          ? h('small', null, lookup('update.inChat')) : card(value, actions);
         return h("div", { className: "lex-tv" }, lookup(value?.status === "up-to-date" ? "update.current" : "update.failed"));
       }
+      ctx.inject?.(['uiConversation'], c => registerResultNode(c, { kind: 'lighthouse-update-view',
+        accepts: value => value.kind === 'lighthouse-update' && validUpdate(value), identity: d => d.turn ?? d.rootCallId ?? d.subCallId,
+        reduce: (_prev, value) => ({ status: value.status, current: value.current, candidate: value.candidate }),
+        render: ({ node, ...owner }) => h(UpdateToolView, { ...owner, value: node.data }) }));
       ctx.slots.inject("sidebar.footer.action", () => registerSlot(ctx.slots, { name: "sidebar.footer.action", id: "lighthouse-update-observer" }, UpdateObserver));
       ctx.slots.inject("conversation.chat.turnTail", () => registerSlot(ctx.slots, { name: "conversation.chat.turnTail", id: "lighthouse-update-notice", locale: "lighthouse" }, UpdateTail));
       ctx.slots.inject("tool.call.toolview", () => registerSlot(ctx.slots, { name: "tool.call.toolview", key: "lighthouse_check_update", locale: "lighthouse" }, UpdateToolView));

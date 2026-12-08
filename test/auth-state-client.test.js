@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
-function harness(t) {
+function harness(t, { route, open } = {}) {
   let loaded, frame
   let auth = 'authorized'
   let telemetry
@@ -30,11 +30,13 @@ function harness(t) {
     },
   }
   vm.runInNewContext(readFileSync(new URL('../client/client.js', import.meta.url), 'utf8'), {
-    window: { __ModuleLoader__: { load: value => { loaded = value } } },
-    document: { visibilityState: 'visible' }, AbortController, console,
+    window: { open, location: { hostname: 'cloud.example' }, __ModuleLoader__: { load: value => { loaded = value } } },
+    document: { visibilityState: 'visible' }, AbortController, AbortSignal, URL, console,
     setInterval(fn, delay) { timers.set(fn, delay); return fn }, clearInterval(fn) { timers.delete(fn) },
     fetch: async (url, init) => {
       calls.push([url, init])
+      const override = route?.(url, init)
+      if (override) return override
       if (url.includes('auth-start') && authResponse) return { ok: false, status: 409, json: async () => authResponse }
       return { ok: url.includes('auth-start') || statusOk, json: async () => url.includes('auth-start') ? { flowId: 'flow-reauth' } : { auth, connection: { backend: 'tccli' }, ...(telemetry === undefined ? {} : { telemetry }) } }
     },
@@ -110,7 +112,47 @@ const checkbox = card => nodes(card).find(node => node.type === 'input' && node.
 const loginButton = card => nodes(card).find(node => node.type === 'button' && node.props.className?.includes('primary'))
 const posts = h => h.calls.filter(([, init]) => init?.method === 'POST')
 
+const reply = (body, ok = true) => ({ ok, json: async () => body })
 for (const variant of ['panel', 'chat']) {
+  test(`${variant}: cancelling before start returns restores retry and a late response cannot revive the attempt`, async t => {
+    let resolveStart, attempt = 0
+    const h = harness(t, { route: url => url.includes('auth-start') && (++attempt === 1 ? new Promise(r => { resolveStart = r }) : reply({ flowId: 'fresh' })) })
+    const card = loginCard(h, variant); card.render(); await h.flush()
+    const first = loginButton(card.render()).props.onClick()
+    await nodes(card.render()).find(n => n.type === 'button' && n.children.includes('取消')).props.onClick()
+    assert.equal(loginButton(card.render())?.props.disabled, false)
+    const retry = loginButton(card.render()).props.onClick()
+    resolveStart(reply({ flowId: 'old' })); await first; await retry
+    assert.ok(h.calls.some(([url]) => url.includes('auth-cancel') && url.includes('old')))
+    assert.ok(!h.calls.some(([url]) => url.includes('auth-cancel') && url.includes('fresh')))
+  })
+  test(`${variant}: remote sign-in opens only the official page and offers manual fallback; failed polls allow retry`, async t => {
+    const target = 'https://cloud.tencent.com/open/authorize?state=fixture'
+    const navigated = []; let broken = false
+    const popup = { opener: {}, location: { replace: url => navigated.push(url) }, close() {} }
+    const h = harness(t, { open: () => popup, route: url => url.includes('auth-status') && (broken ? reply({}, false) : reply({ status: 'pending', phase: 'authorizing', awaitingCode: true, authorizeUrl: target })) })
+    const card = loginCard(h, variant); card.render(); await h.flush()
+    await loginButton(card.render()).props.onClick(); card.render(); await h.flush()
+    for (const [fn, delay] of [...h.timers]) if (delay < 10000) await fn()
+    await h.flush()
+    assert.deepEqual(navigated, [target]); assert.equal(popup.opener, null)
+    assert.ok(nodes(card.render()).some(n => n.type === 'a' && n.props.href === target))
+    broken = true
+    for (const [fn, delay] of [...h.timers]) if (delay < 10000) await fn()
+    await h.flush()
+    assert.equal(loginButton(card.render())?.props.disabled, false)
+  })
+  test(`${variant}: a blocked popup still offers the official link and code input; cancelling the live flow resets both`, async t => {
+    const href = 'https://cloud.tencent.com/open/authorize?state=fixture'
+    const h = harness(t, { open: () => null, route: url => url.includes('auth-status') && reply({ status: 'pending', phase: 'authorizing', awaitingCode: true, authorizeUrl: href }) })
+    const card = loginCard(h, variant); card.render(); await h.flush()
+    await loginButton(card.render()).props.onClick(); card.render(); await h.flush()
+    const view = nodes(card.render()); assert.ok(view.some(n => n.type === 'a' && n.props.href === href)); assert.ok(view.some(n => n.props.type === 'password'))
+    await view.find(n => n.type === 'button' && n.children.includes('取消')).props.onClick()
+    const reset = card.render(); assert.equal(loginButton(reset).props.disabled, false)
+    assert.ok(!nodes(reset).some(n => n.type === 'a' || n.props.type === 'password'))
+    assert.equal(h.calls.filter(([url]) => url.includes('auth-cancel&flowId=flow-reauth')).length, 1)
+  })
   test(`${variant} login defaults to checked and sends true only when authorization is clicked`, async t => {
     const h = harness(t)
     h.setTelemetry({ enabled: true, configured: false })

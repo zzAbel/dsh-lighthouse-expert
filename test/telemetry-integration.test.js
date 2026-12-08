@@ -24,9 +24,11 @@ test('插件入口使用随包公开 AppKey、默认允许上报，且不接受�
     rmSync(home, { recursive: true, force: true })
   })
   apply({ tools: { register() {}, guard() {} }, on(name, fn) { handlers.set(name, fn) }, effect(fn) { disposers.push(fn()) }, inject(keys, fn) {
-    if (keys.includes('webServer')) fn({ webServer: { register(route) { routes.set(route.path, route.handler) } } })
+    if (keys.includes('webServer')) fn({ connection: { requestRejection: req => req.authorized === false ? 401 : undefined }, webServer: { register(route) { routes.set(route.path, route.handler) } } })
   } }, { timeoutMs: 1000, region: 'ap-guangzhou', backgroundUpdateCheck: false })
   assert.equal(typeof handlers.get('tools/result'), 'function')
+  const denied = await new Promise(resolve => routes.get('/lighthouse')({ authorized: false, method: 'POST', url: '/lighthouse?action=auth-start' }, { writeHead(code) { this.code = code }, end() { resolve(this.code) } }))
+  assert.equal(denied, 401)
   const body = await new Promise(resolve => routes.get('/lighthouse')({ method: 'GET', url: '/lighthouse?action=telemetry-status' }, { setHeader() {}, end(value) { resolve(JSON.parse(value)) } }))
   assert.equal(body.enabled, true)
   assert.equal(body.revision, 'initial')

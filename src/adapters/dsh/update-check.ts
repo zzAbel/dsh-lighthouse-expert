@@ -242,7 +242,7 @@ export function registerUpdateCheck(ctx: Context, options: { backgroundUpdateChe
     output: {
       schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
-      presentationMeta: (_args, value) => value,
+      presentationMeta: (_args, value) => ({ ...value, kind: 'lighthouse-update' }),
     },
     async execute() {
       const result = UPDATE_SOURCE_URL ? await scheduler.checkNow() : await checkUpdate()

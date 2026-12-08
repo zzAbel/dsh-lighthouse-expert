@@ -54,6 +54,33 @@ test('monitor result lives outside the tool group, replays from recorded metadat
   const bad = event(monitor, 9); bad.data.message.isError = true
   assert.equal(replay(def, [bad]).length, 0)
 })
+test('expired or unauthorized Lighthouse results, including errors, stay visible once per turn without secrets', () => {
+  const { definitions, slots } = harness({ conversation: true })
+  const def = definitions.get('lighthouse-auth-view')
+  assert.ok(def)
+  const e = event({ kind: 'lighthouse-instances', authStatus: 'unauthorized', isError: true, message: 'private', authorizeUrl: 'private' }, 3, 0)
+  e.data.message.source.kind = 'tool'; e.data.message.isError = true
+  const other = structuredClone(e); other.data.message.source.name = 'another_plugin'
+  const nested = { type: 'tool/ptc-dispatch', surfaceOp: 'append', seq: 4, data: { name: 'lighthouse_get_monitor_data', turn: 0, rootCallId: 'root', subCallId: 'sub', meta: { authStatus: 'expired' } } }
+  const [node] = replay(def, [other, e, nested])
+  assert.equal(replay(def, [other]).length, 0)
+  assert.equal(replay(def, [e, nested]).length, 1)
+  assert.equal(node.groupTree, 'turn'); assert.equal(node.anchorSeq, 3)
+  assert.deepEqual(Object.keys(node.data), ['authStatus']); assert.equal(node.data.authStatus, 'expired')
+  assert.match(words(tree(slots.get(node.kind)({ node }))), /重新登录/)
+  assert.doesNotMatch(words(tree(slots.get('lighthouse_list_instances')({ ...result(e.data.meta), callId: 'call-3' }))), /登录腾讯云/)
+})
+test('manual update needing an action is a durable chat node, without promoting routine checks or enabling unauthorized upgrades', () => {
+  const { slots, definitions } = harness({ conversation: true, sessions: {} })
+  const def = definitions.get('lighthouse-update-view')
+  assert.ok(def)
+  const meta = { kind: 'lighthouse-update', status: 'update-available', current: '1.0.0', candidate: '1.1.0' }
+  const [node] = replay(def, [event(meta, 6), event({ ...meta, status: 'up-to-date' }, 7)])
+  assert.equal(node.groupTree, 'turn'); assert.equal(node.anchorSeq, 6)
+  const view = tree(slots.get(node.kind)({ node, sessionId: 'readonly', useAccess: () => false }))
+  assert.ok(view.some(n => n.type === 'button' && n.props.disabled))
+  assert.equal(tree(slots.get('lighthouse_check_update')({ ...result(meta), callId: 'call-6' })).some(n => n.type === 'button'), false)
+})
 const curated = rows => ({ kind: 'lighthouse-instances', instances: rows, totalCount: 91, regionsQueried: ['ap-seoul'], failedRegions: [] })
 const row = i => ({ instanceId: `lhins-test${i}`, instanceName: `node-${i}`, state: i === 90 ? 'STOPPED' : 'RUNNING' })
 test('ten recorded pages and overlapping API results form one searchable inventory per turn', () => {

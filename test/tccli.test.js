@@ -36,7 +36,7 @@ case "$1" in
     if [ "$2" = login ]; then
       case "$*" in *"--browser no"*)
         echo 'Open https://evil.example/open/authorize?x=1 first'
-        echo 'https://cloud.tencent.com/open/authorize?scope=login&app_id=1&state=abc'
+        printf 'https://cloud.tencent.com/open/authorize?scope=login'; sleep 0.03; printf '&app_id=1&state=abc\\n'
         IFS= read -r code
         [ "$code" = "VALIDCODE1234567890" ] || exit 1 ;;
       esac
@@ -243,6 +243,27 @@ esac`)
     assert.ok(!existsSync(join(home, 'runtime-3.1.208.1', 'cache')), 'download cache is dropped once active')
     assert.ok(!readdirSync(join(home, 'runtime-3.1.208.1')).some(n => n.startsWith('tmp-')))
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('cancel detaches a preparing OAuth flow before a slow environment probe finishes; next login owns a fresh flow', async () => {
+  const dir = execDir('tccli-cancel-race-')
+  let release
+  const blocked = new Promise(resolve => { release = resolve })
+  const exe = fakeTccli(dir)
+  const cli = createTccli({ home: join(dir, 'home'), env: { PATH: process.env.PATH }, managed: { locate: () => blocked } })
+  try {
+    const first = await cli.startAuthFlow({ remote: true })
+    let deadline
+    try {
+      await Promise.race([cli.cancelAuthFlow(first.flowId), new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error('cancel waited for blocked probe')), 500) })])
+    } finally { clearTimeout(deadline) }
+    const second = await cli.startAuthFlow({ remote: true })
+    assert.notEqual(first.flowId, second.flowId)
+    release(exe)
+    await pollUntil(cli, second.flowId, p => p.awaitingCode)
+    await cli.cancelAuthFlow(first.flowId)
+    assert.equal((await cli.pollAuthFlow(second.flowId)).status, 'pending')
+  } finally { release(exe); cli.stop(); rmSync(dir, { recursive: true, force: true }) }
 })
 
 test('remote hosts use the code flow: only the official link is surfaced and the code only goes to TCCLI stdin', async () => {

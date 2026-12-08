@@ -214,8 +214,9 @@ export function apply(ctx: Context, config: Config): void {
   }))
 
   // ---- 给面板的本地 HTTP 路由（client fetch 同源调用）----
-  ctx.inject(['webServer'], (c) => {
-    const server = (c as unknown as {
+  ctx.inject(['webServer', 'connection'], (c) => {
+    const { connection, webServer } = c as unknown as {
+      connection: { requestRejection(req: IncomingMessage): 401 | 403 | undefined }
       webServer: {
         register: (route: {
           kind: string
@@ -223,12 +224,16 @@ export function apply(ctx: Context, config: Config): void {
           handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
         }) => void
       }
-    }).webServer
-    server.register({
+    }
+    return webServer.register({
       kind: 'exact',
       path: '/lighthouse',
-      handler: (req, res) => observation.run('panel', () => handleLighthouseApi(req, res, api, ensureCloudTools,
-        async () => ({ backend: 'tccli', readonly: config.readonly ?? false }), updates.readCached, telemetry)),
+      handler: (req, res) => {
+        const rejection = connection.requestRejection(req)
+        if (rejection) { res.writeHead(rejection, { 'cache-control': 'no-store' }); res.end(); return }
+        return observation.run('panel', () => handleLighthouseApi(req, res, api, ensureCloudTools,
+          async () => ({ backend: 'tccli', readonly: config.readonly ?? false }), updates.readCached, telemetry))
+      },
     })
   })
 

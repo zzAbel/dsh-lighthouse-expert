@@ -254,15 +254,16 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
   function login(path: string, current: Flow, codeMode: boolean, signal: AbortSignal): Promise<{ exit: number | null; failed: boolean }> {
     return new Promise(resolve => {
       const args = ['auth', 'login', '--profile', profile, '--language', 'en-US', ...(codeMode ? ['--browser', 'no'] : [])]
-      const child = spawn(path, args, { env: cliEnv, shell: false, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+      const child = spawn(path, args, { env: { ...cliEnv, PYTHONUNBUFFERED: '1' }, shell: false, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
       let buffer = ''
-      child.stdout.on('data', chunk => {
-        if (current.state.authorizeUrl || buffer.length > 65_536) return
-        buffer += chunk
-        const url = officialAuthorizeUrl(buffer)
-        if (url) {
-          buffer = ''
-          current.state = { ...current.state, authorizeUrl: url }
+      child.stdout.setEncoding('utf8').on('data', chunk => {
+        if (signal.aborted || current.state.authorizeUrl) return
+        // TCCLI prints the URL on its own line; a pipe chunk may end halfway through the OAuth state.
+        const lines = (buffer + chunk).split(/\r?\n/)
+        buffer = (lines.pop() ?? '').slice(-65_536)
+        for (const line of lines) {
+          const url = officialAuthorizeUrl(line)
+          if (url) { buffer = ''; current.state = { ...current.state, authorizeUrl: url }; break }
         }
       })
       child.stdin.on('error', () => { /* process exited before reading */ })
@@ -296,6 +297,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
     current.done = (async () => {
       const signal = controller.signal
       let path = await selected()
+      signal.throwIfAborted()
       const status = await dependency(path, signal)
       signal.throwIfAborted()
       if (status !== 'authorized') {
@@ -306,6 +308,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
       }
       signal.throwIfAborted()
       if (!await isExpired() && await hasProfile()) {
+        signal.throwIfAborted()
         current.state = { status: 'authorized' }
         return
       }
@@ -316,7 +319,9 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
       if (signal.aborted) current.state = { status: 'cancelled' }
       else if (deadline.aborted) current.state = { status: 'timeout' }
       else if (!result.failed && await hasProfile()) {
+        signal.throwIfAborted()
         await rm(rejectedMarker, { force: true })
+        signal.throwIfAborted()
         expired = false
         current.state = { status: 'authorized' }
       } else {
@@ -367,8 +372,10 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
 
   async function cancelAuthFlow(id: string): Promise<void> {
     if (flow?.id === id && flow.state.status === 'pending') {
+      // A probe or installer may not observe abort immediately. Invalidate the flow before signalling it.
+      flow.state = { status: 'cancelled' }
+      flow.writeCode = undefined
       flow.controller.abort()
-      await flow.done
     }
   }
 
@@ -521,5 +528,5 @@ export function authorizationResult(status: AuthStatus) {
     cli_outdated: '点击「安装并授权」，插件会安装独立的新版本，不覆盖系统 TCCLI。',
     cli_unavailable: 'TCCLI 暂时不可用，可点击「安装并授权」重试。',
   }
-  return { isError: true, authStatus: status, message: messages[status] }
+  return { lighthouseAuth: true, isError: true, authStatus: status, message: messages[status] }
 }
