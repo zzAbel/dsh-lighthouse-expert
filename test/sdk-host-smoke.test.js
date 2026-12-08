@@ -77,5 +77,6 @@ test('instance tool summarizes by default but preserves IDs in requested detail 
   assert.match(render({ detailPage: 2 }), /lhins-fixture-11\b/)
   assert.doesNotMatch(render({ detailPage: 2 }), /lhins-fixture-21\b/)
   assert.match(render({ detailPage: 7 }), /没有第 7 页/)
+  assert.match(tool.output.render({ detailPage: 7 }, { ...payload, instances: [], totalCount: 51 })[0].text, /没有第 7 页/)
   assert.doesNotMatch(render({ detailPage: 0 }), /lhins-fixture/)
 })

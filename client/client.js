@@ -460,7 +460,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
 
     // ---- 工具结果卡片：有 instances 渲卡片列表（可搜索/筛选/收起），否则 JSON 兜底 ----
     const PREVIEW_LIMIT = 8;
-    const SEARCH_FIELDS = ["instanceId", "instanceName", "publicIp", "privateIp", "zone"];
+    const SEARCH_FIELDS = ["instanceId", "instanceName", "publicIp", "privateIp", "zone", "region"];
     const FILTERS = [
       { key: "all", label: "全部", match: () => true },
       { key: "running", label: "运行中", match: (x) => x.state === "RUNNING" },
@@ -481,8 +481,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       return h(
         "div",
         { className: "lex-list-block", style: { display: "flex", flexDirection: "column", gap: "8px" } },
-        all.length > PREVIEW_LIMIT || kw || filter !== "all"
-          ? h("div", { className: "lex-tv__bar" },
+        h("div", { className: "lex-tv__bar" },
               h("input", {
                 className: "lex-tv__search",
                 type: "search",
@@ -498,11 +497,10 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
                 "aria-pressed": filter === f.key,
                 onClick: () => setFilter(f.key),
               }, f.label)),
-            )
-          : null,
+            ),
         h("div", { className: "lex-list" },
           visible.length
-            ? visible.map(x => h(InstanceCard, { key: x.instanceId, instance: x, dense: true }))
+            ? visible.map(x => h(InstanceCard, { key: `${x.region}/${x.instanceId}`, instance: x, dense: true }))
             : h("div", { className: "lex-sub" }, `没有匹配的实例（共 ${all.length} 台）。`),
         ),
         shown.length > PREVIEW_LIMIT
@@ -768,7 +766,41 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
         }, kind);
       });
     }
+    function acceptsInventory(meta) {
+      return (meta?.kind === 'lighthouse-instances' && Array.isArray(meta.instances)) ||
+        ((meta?.tool === 'describe_instances' || (meta?.service === 'lighthouse' && meta.action === 'DescribeInstances')) && Array.isArray(meta.data?.InstanceSet));
+    }
+    function instanceRows(meta) {
+      const scope = meta.region || meta.regionsQueried?.[0] || meta.failedRegions?.[0];
+      const items = meta.instances ?? meta.data?.InstanceSet?.map(x => ({
+        instanceId: x.InstanceId, instanceName: x.InstanceName, publicIp: x.PublicAddresses?.join(', '),
+        privateIp: x.PrivateAddresses?.join(', '), state: x.InstanceState ?? x.State, region: x.Region,
+        cpu: x.CPU, memory: x.Memory, zone: x.Zone, createdAt: x.CreatedTime,
+      }));
+      return items?.filter(x => typeof x?.instanceId === 'string' && x.instanceId).map(x => ({ ...x,
+        region: x.region || scope || (/^([a-z]+-[a-z0-9-]+)-\d+$/.exec(x.zone)?.[1]) || '' }));
+    }
+    function mergeInventory(prev, meta) {
+      const rows = new Map(prev?.rows), failed = new Set(prev?.failed), scopes = new Set(prev?.scopes);
+      for (const x of instanceRows(meta)) rows.set(`${x.region}/${x.instanceId}`, x);
+      for (const r of meta.failedRegions ?? []) failed.add(r);
+      for (const r of meta.regionsQueried ?? []) scopes.add(r);
+      if (meta.region) scopes.add(meta.region);
+      const total = meta.totalCount ?? meta.data?.TotalCount;
+      return { rows, failed, scopes, nonemptyScope: prev?.nonemptyScope || total > 0 };
+    }
+    function InventoryCard({ node, ...owner }) {
+      const { rows, failed, scopes, nonemptyScope } = node.data;
+      return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': '本轮实例清单' },
+        h('strong', null, `实例清单 · 已取得 ${rows.size} 台`),
+        scopes.size ? h('small', null, [...scopes].join(' · ')) : null,
+        failed.size ? h('small', null, `查询不完整：${[...failed].join('、')}`) : null,
+        rows.size ? h(InstanceList, { ...owner, instances: [...rows.values()] }) :
+          h('small', null, failed.size ? '未取得实例记录' : nonemptyScope ? '本页没有返回实例，地域内仍有实例。' : '本次查询范围内未返回实例。'));
+    }
     function registerBusinessCards(ctx) {
+      registerResultNode(ctx, { kind: 'lighthouse-inventory-view', accepts: acceptsInventory,
+        identity: d => Number.isSafeInteger(d.turn) ? d.turn : null, reduce: mergeInventory, render: InventoryCard });
       registerResultNode(ctx, { kind: 'lighthouse-monitor-view', accepts: monitorSnapshot,
         identity: d => d.message?.source?.callId, reduce: (_state, meta) => monitorSnapshot(meta),
         render: ({ node }) => h(MonitorCard, { snapshot: node.data }) });
@@ -784,16 +816,13 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const authOnly = props.toolName === "lighthouse_auth_status" && value?.authStatus === "authorized" && !value.data && !value.instances && !block?.isError && !value.isError;
       if (value?.authStatus && (value.authStatus !== "authorized" || authOnly)) return h(AuthCard, { key: value.authStatus, auth: value.authStatus, message: value.message, variant: "chat" });
       const data = value?.data;
-      const instances = value?.instances ?? (Array.isArray(data?.InstanceSet) ? data.InstanceSet.map(x => ({
-        instanceId: x.InstanceId, instanceName: x.InstanceName,
-        publicIp: (x.PublicAddresses ?? []).join(", "), privateIp: (x.PrivateAddresses ?? []).join(", "),
-        state: x.InstanceState ?? x.State, cpu: x.CPU, memory: x.Memory, zone: x.Zone,
-      })) : undefined);
+      const instances = instanceRows(value ?? {});
       const output = (block?.content ?? []).filter(x => x.type === "text").map(x => x.text).join("\n");
       if (block?.isError || value?.isError) return h("div", { className: "lex-tv" }, value?.message || output || "查询失败");
       const monitor = monitorSnapshot(value);
       if (monitor) return bodyCards.has('lighthouse-monitor-view') && props.callId != null
         ? h('small', null, '监控趋势见本轮对话') : h(MonitorCard, { snapshot: monitor });
+      if (bodyCards.has('lighthouse-inventory-view') && props.callId != null && acceptsInventory(value)) return h('small', null, `本次返回 ${instances.length} 台，已汇入本轮实例清单`);
       if (!Array.isArray(instances)) return h("div", { className: "lex-tv" },
         h("pre", { className: "lex-tv__raw" }, output || JSON.stringify(value ?? {}, null, 2)));
       const failed = Array.isArray(value?.failedRegions) ? value.failedRegions.join("、") : "";
@@ -801,6 +830,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const count = instances.length;
       const heading = failed
         ? (count || queried ? `查询结果不完整：${failed}；已取得 ${count} 台实例` : `实例查询失败：${failed}，请稍后重试`)
+        : !count && (value.totalCount ?? data?.TotalCount) > 0 ? '本页没有返回实例，地域内仍有实例。'
         : !count && queried ? `已查询 ${queried}，无实例` : `本次返回 ${count} 台实例${Number.isInteger(data?.TotalCount) ? ` / 地域总数 ${data.TotalCount}（本次结果可能仅为一页）` : ""}`;
       return h("div", { className: "lex-tv" },
         h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } },

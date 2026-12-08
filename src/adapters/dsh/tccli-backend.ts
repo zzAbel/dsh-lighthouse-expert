@@ -32,7 +32,7 @@ export function createTccliBackend(config: PluginConfig, auth: ReturnType<typeof
             const data = await runtime.call('describe_instances', { Region: current, Offset: offset, Limit: limit }, signal)
             if (!Array.isArray(data.InstanceSet) || !Number.isInteger(data.TotalCount) || data.TotalCount < 0) throw new Error('INVALID_INSTANCE_RESPONSE')
             const rows = data.InstanceSet as Record<string, any>[]
-            totalCount = (totalCount ?? 0) + data.TotalCount
+            totalCount = data.TotalCount // All pages belong to the one requested region.
             instances.push(...rows.map(row => ({ instanceId: row.InstanceId, instanceName: row.InstanceName,
               publicIp: (row.PublicAddresses ?? []).join(', '), privateIp: (row.PrivateAddresses ?? []).join(', '),
               zone: row.Zone ?? '', state: row.InstanceState, cpu: row.CPU ?? 0, memory: row.Memory ?? 0, createdAt: row.CreatedTime ?? '' })))

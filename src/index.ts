@@ -291,6 +291,10 @@ function renderInstances(value: InstancesPayload, page: unknown): string {
       coverage].filter(Boolean).join('\n')
   }
   if (!items.length && !failed) {
+    if (typeof page === 'number' && Number.isSafeInteger(page) && page >= 1 && value.totalCount && value.totalCount > 0) {
+      const pages = Math.ceil(value.totalCount / INSTANCE_DETAIL_PAGE_SIZE)
+      return [page > pages ? `没有第 ${page} 页，共 ${value.totalCount} 台实例、${pages} 页。` : `第 ${page} 页没有返回实例，地域总数为 ${value.totalCount}。`, coverage].filter(Boolean).join('\n')
+    }
     const empty = value.markdown ? '云端返回了实例表格，但没有结构化数据；不要据此判断没有实例。'
       : queried ? `已查询 ${queried}，无实例。` : '本次未返回实例，无法确认查询范围。'
     return [empty, value.markdown, coverage].filter(Boolean).join('\n')
@@ -433,7 +437,8 @@ function ensureCloudToolsRegistered(
         async execute(args, exec) {
           return cloneJson(await withAuthorization(api.getAuthStatus, async () => {
             const markdown = await api.callCloudTool(t.name, (args ?? {}) as Record<string, unknown>, exec.signal)
-            return { markdown, data: JSON.parse(markdown), tool: t.name }
+            const region = (args as { Region?: string } | undefined)?.Region || config.region
+            return { markdown, data: JSON.parse(markdown), tool: t.name, ...(t.name === 'describe_instances' ? { region } : {}) }
           }))
         },
       }))

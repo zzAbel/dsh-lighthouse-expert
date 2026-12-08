@@ -11,6 +11,7 @@ test('instance query paginates structured results and reports region failures', 
   const backend = createTccliBackend(config, auth, false, runtime)
   const r = await backend.listInstances('ap-guangzhou')
   assert.equal(r.instances.length, 2)
+  assert.equal(r.totalCount, 2, 'the service returns the same regional total on every page')
   assert.equal(calls.length, 2)
   assert.equal(calls[1].Offset, 1)
   const failed = await backend.listInstances('ap-beijing')

@@ -54,6 +54,27 @@ test('monitor result lives outside the tool group, replays from recorded metadat
   const bad = event(monitor, 9); bad.data.message.isError = true
   assert.equal(replay(def, [bad]).length, 0)
 })
+const curated = rows => ({ kind: 'lighthouse-instances', instances: rows, totalCount: 91, regionsQueried: ['ap-seoul'], failedRegions: [] })
+const row = i => ({ instanceId: `lhins-test${i}`, instanceName: `node-${i}`, state: i === 90 ? 'STOPPED' : 'RUNNING' })
+test('ten recorded pages and overlapping API results form one searchable inventory per turn', () => {
+  const { definitions, slots } = harness({ conversation: true, states: [false, 'node-90', 'stopped'] })
+  const def = definitions.get('lighthouse-inventory-view')
+  assert.ok(def)
+  const rows = Array.from({ length: 91 }, (_, i) => row(i))
+  const pages = Array.from({ length: 10 }, (_, i) => event(curated(rows.slice(10*i, 10*i+10)), i+1))
+  const raw = { region: 'ap-seoul', data: { InstanceSet: [{ InstanceId: 'lhins-test0', InstanceName: 'refreshed', InstanceState: 'RUNNING' }] } }
+  const fixed = { ...raw, tool: 'describe_instances' }
+  const dynamic = { ...raw, action: 'DescribeInstances', service: 'lighthouse', region: 'ap-tokyo' }
+  const nodes = replay(def, [...pages, pages[9], event(fixed, 11), event(dynamic, 12), event({ ...dynamic, service: 'cvm' }, 13), event(curated([]), 14), event(curated([row(0)]), 15, 4)])
+  assert.equal(nodes.length, 2)
+  const view = tree(slots.get(nodes[0].kind)({ node: nodes[0] }))
+  assert.match(words(view), /92 台/)
+  assert.match(words(view), /node-90/)
+  assert.doesNotMatch(words(view), /node-89/)
+  assert.ok(view.some(n => n.type === 'input' && n.props.type === 'search'))
+  assert.equal(tree(slots.get('lighthouse_list_instances')({ ...result(pages[0].data.meta), callId: 'call-1' })).some(n => n.props?.className === 'lex-list'), false)
+  assert.match(words(tree(slots.get(nodes[1].kind)({ node: nodes[1] }))), /1 台/)
+})
 test('monitor view keeps zero and isolated samples, breaks gaps and shows peak time in UTC', () => {
   const view = harness().slots.get('lighthouse_get_monitor_data')
   const nodes = tree(view(result(monitor)))
