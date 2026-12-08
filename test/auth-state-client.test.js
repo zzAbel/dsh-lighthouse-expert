@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
-function harness(t, { route, open } = {}) {
+function harness(t, { route, open, hostname = 'cloud.example' } = {}) {
   let loaded, frame
   let auth = 'authorized'
   let telemetry
@@ -30,7 +30,7 @@ function harness(t, { route, open } = {}) {
     },
   }
   vm.runInNewContext(readFileSync(new URL('../client/client.js', import.meta.url), 'utf8'), {
-    window: { open, location: { hostname: 'cloud.example' }, __ModuleLoader__: { load: value => { loaded = value } } },
+    window: { open, location: { hostname }, __ModuleLoader__: { load: value => { loaded = value } } },
     document: { visibilityState: 'visible' }, AbortController, AbortSignal, URL, console,
     setInterval(fn, delay) { timers.set(fn, delay); return fn }, clearInterval(fn) { timers.delete(fn) },
     fetch: async (url, init) => {
@@ -108,6 +108,12 @@ function loginCard(h, variant = 'chat') {
   const node = tool.render()
   return h.mount(node.type, { ...node.props, variant })
 }
+function installCard(h, variant = 'chat') {
+  h.setAuth('cli_missing')
+  const tool = h.mount(h.slots.get('lighthouse_auth_status'), { phase: 'result', block: { meta: { authStatus: 'cli_missing' } } })
+  const node = tool.render()
+  return h.mount(node.type, { ...node.props, variant })
+}
 const checkbox = card => nodes(card).find(node => node.type === 'input' && node.props.type === 'checkbox')
 const loginButton = card => nodes(card).find(node => node.type === 'button' && node.props.className?.includes('primary'))
 const posts = h => h.calls.filter(([, init]) => init?.method === 'POST')
@@ -129,8 +135,8 @@ for (const variant of ['panel', 'chat']) {
   test(`${variant}: remote sign-in opens only the official page and offers manual fallback; failed polls allow retry`, async t => {
     const target = 'https://cloud.tencent.com/open/authorize?state=fixture'
     const navigated = []; let broken = false
-    const popup = { opener: {}, location: { replace: url => navigated.push(url) }, close() {} }
-    const h = harness(t, { open: () => popup, route: url => url.includes('auth-status') && (broken ? reply({}, false) : reply({ status: 'pending', phase: 'authorizing', awaitingCode: true, authorizeUrl: target })) })
+    const popup = { opener: {}, close() {} }
+    const h = harness(t, { open: url => { navigated.push(url); return popup }, route: url => url.includes('auth-status') && (broken ? reply({}, false) : reply({ status: 'pending', phase: 'authorizing', awaitingCode: true, authorizeUrl: target })) })
     const card = loginCard(h, variant); card.render(); await h.flush()
     await loginButton(card.render()).props.onClick(); card.render(); await h.flush()
     for (const [fn, delay] of [...h.timers]) if (delay < 10000) await fn()
@@ -153,6 +159,27 @@ for (const variant of ['panel', 'chat']) {
     assert.ok(!nodes(reset).some(n => n.type === 'a' || n.props.type === 'password'))
     assert.equal(h.calls.filter(([url]) => url.includes('auth-cancel&flowId=flow-reauth')).length, 1)
   })
+  test(`${variant}: TCCLI installation keeps progress on the card and opens the official page only afterwards`, async t => {
+    const target = 'https://cloud.tencent.com/open/authorize?state=fixture'
+    const opened = []
+    let stage = 'installing'
+    const h = harness(t, {
+      open: url => { opened.push(url); return { opener: {}, close() {} } },
+      route: url => url.includes('auth-status') && reply(stage === 'installing'
+        ? { status: 'pending', phase: 'installing', progress: { step: 'packages', source: 'mirror', bytes: 1048576 } }
+        : { status: 'pending', phase: 'authorizing', awaitingCode: true, authorizeUrl: target }),
+    })
+    const card = installCard(h, variant)
+    card.render(); await h.flush()
+    await loginButton(card.render()).props.onClick(); card.render(); await h.flush()
+    assert.deepEqual(opened, [], 'no window may open while TCCLI is installing')
+    assert.match(JSON.stringify(card.render()), /正在安装 TCCLI 及依赖/)
+    stage = 'authorizing'
+    for (const [fn, delay] of [...h.timers]) if (delay < 10000) await fn()
+    await h.flush()
+    assert.deepEqual(opened, [target])
+    assert.match(JSON.stringify(card.render()), /前往腾讯云完成授权/)
+  })
   test(`${variant} login defaults to checked and sends true only when authorization is clicked`, async t => {
     const h = harness(t)
     h.setTelemetry({ enabled: true, configured: false })
@@ -174,6 +201,17 @@ for (const variant of ['panel', 'chat']) {
     assert.equal(checkbox(card.render()).props.disabled, true)
   })
 }
+
+test('local host keeps the TCCLI browser flow: no web window and no remote flag', async t => {
+  const target = 'https://cloud.tencent.com/open/authorize?state=fixture'
+  const opened = []
+  const h = harness(t, { hostname: 'localhost', open: url => { opened.push(url); return null }, route: url => url.includes('auth-status') && reply({ status: 'pending', phase: 'authorizing', awaitingCode: false, authorizeUrl: target }) })
+  const card = loginCard(h)
+  card.render(); await h.flush()
+  await loginButton(card.render()).props.onClick(); card.render(); await h.flush()
+  assert.deepEqual(opened, [])
+  assert.ok(posts(h).some(([url]) => url === '/lighthouse?action=auth-start'))
+})
 
 test('unchecking is draft-only, survives status polling, and saves false on authorization', async t => {
   const h = harness(t)

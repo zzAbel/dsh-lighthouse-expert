@@ -165,6 +165,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       "auth.card.remoteHint": "前往腾讯云完成授权，再将页面上的验证码填入下方。",
       "auth.card.preparingHint": "正在准备腾讯云官方授权页，请稍候。",
       "auth.card.pollFailed": "无法读取宿主授权状态，请检查连接后重新登录。",
+      "auth.card.popupBlocked": "浏览器拦截了自动打开，请点击「前往授权」完成登录。",
       "auth.card.cancelFailed": "卡片已重置，但宿主未确认取消。请检查连接后重试。",
       "auth.card.inChat": "请在本轮对话的腾讯云连接卡片中完成授权。",
       "update.inChat": "升级操作见本轮对话的更新卡片。",
@@ -231,6 +232,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       "auth.card.remoteHint": "Authorize on Tencent Cloud, then paste the verification code below.",
       "auth.card.preparingHint": "Preparing the official Tencent Cloud sign-in page. Please wait.",
       "auth.card.pollFailed": "Cannot read the sign-in status. Check the host connection and try again.",
+      "auth.card.popupBlocked": "The browser blocked the automatic window. Click “Authorize” to sign in.",
       "auth.card.cancelFailed": "The card was reset, but the host did not confirm cancellation. Check the connection and retry.",
       "auth.card.inChat": "Complete sign-in in this turn's Tencent Cloud connection card.",
       "update.inChat": "See the update card in this turn for upgrade actions.",
@@ -576,13 +578,13 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const [auth, setAuth] = useState(initialAuth);
       const [telemetryEnabled, setTelemetryEnabled] = useState(true);
       const [telemetryReady, setTelemetryReady] = useState(false);
+      const [openBlocked, setOpenBlocked] = useState(false);
       const telemetryDirty = React.useRef(false);
       const telemetryRevision = React.useRef(undefined);
       const attempt = React.useRef(null);
-      useEffect(() => () => {
-        attempt.current?.popup?.close();
-        attempt.current = null;
-      }, []);
+      const host = window.location?.hostname;
+      // Only a browser the host cannot reach needs the web flow; local hosts let TCCLI open the browser itself.
+      const remote = Boolean(host) && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(host);
       useLiveAuth(data => {
         if (!data || attempt.current) return;
         setAuth(data.auth);
@@ -604,18 +606,24 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
         if (!(await post('auth-cancel&flowId=' + encodeURIComponent(id))).ok) throw new Error(lookup('auth.card.cancelFailed'));
       };
       function settle(result) {
-        attempt.current?.popup?.close(); attempt.current = null;
-        setFlow(null); setPoll(null); setCode(''); setSubmitting(false);
+        attempt.current = null;
+        setFlow(null); setPoll(null); setCode(''); setSubmitting(false); setOpenBlocked(false);
         setState(result.status); setFailure(result.message || '');
         if (result.status === 'authorized') { onAuthorized?.(); void refreshAuthState(); }
       }
+      // Open the official page only once the host finished installing and produced the URL.
+      // A window opened outside the click gesture may be blocked; the card keeps the official link as fallback.
+      function openAuthorize(current, url) {
+        if (!remote || !url || current.opened) return;
+        current.opened = true;
+        let popup = null;
+        try { popup = window.open?.(url, '_blank'); } catch { /* fall back to the card link */ }
+        if (popup) popup.opener = null;
+        else setOpenBlocked(true);
+      }
       function showPending(current, result) {
-        const url = safeAuthorizeUrl(result.authorizeUrl);
         setPoll(result);
-        if (current.popup && url) {
-          try { current.popup.location.replace(url); } catch { current.popup.close(); }
-          current.popup = null; // Never close a window once handed off to the provider.
-        }
+        openAuthorize(current, safeAuthorizeUrl(result.authorizeUrl));
       }
       useEffect(() => {
         const current = attempt.current;
@@ -645,24 +653,10 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       }, [flow]);
       function start() {
         if (!telemetryReady || attempt.current) return;
-        const current = { popup: null, id: null, cancelled: false };
+        // No window is reserved here: installing TCCLI can take minutes and must stay on this card.
+        const current = { opened: false, id: null, cancelled: false };
         attempt.current = current;
-        const host = window.location?.hostname;
-        const remote = host && !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(host);
-        if (remote) {
-          // Reserve a window inside the click gesture. Never give the provider access to the opener.
-          try {
-            current.popup = window.open?.('about:blank', '_blank');
-            if (current.popup) {
-              current.popup.opener = null;
-              if (current.popup.document?.body) {
-                current.popup.document.title = lookup('auth.card.preparing');
-                current.popup.document.body.textContent = lookup('auth.card.preparingHint');
-              }
-            }
-          } catch { current.popup?.close(); current.popup = null; }
-        }
-        setState('pending'); setFailure(''); setPoll(null); setCode('');
+        setState('pending'); setFailure(''); setPoll(null); setCode(''); setOpenBlocked(false);
         return orderAuth(async () => {
           try {
             const res = await post(remote ? 'auth-start&remote=1' : 'auth-start', { telemetryEnabled, ...(telemetryRevision.current === undefined ? {} : { telemetryRevision: telemetryRevision.current }) });
@@ -717,7 +711,9 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
         ? installing ? "installing" : awaitingCode && authorizeUrl ? "remote" : phase === "authorizing" ? "waiting" : "preparing"
         : ["authorized", "cancelled", "timeout", "error"].includes(state) ? state : auth === "expired" ? "expired" : "idle";
       const pendingText = installing ? installProgressText(poll?.progress)
-        : lookup(awaitingCode && authorizeUrl ? "auth.card.remoteHint" : phase === "authorizing" ? "auth.card.browserHint" : "auth.card.preparingHint");
+        : lookup(awaitingCode && authorizeUrl ? "auth.card.remoteHint"
+          : phase === "authorizing" ? openBlocked ? "auth.card.popupBlocked" : "auth.card.browserHint"
+            : "auth.card.preparingHint");
       const description = pending ? pendingText
         : state === "authorized" ? lookup("auth.card.successHint")
           : state === "timeout" ? lookup("auth.timeout")
