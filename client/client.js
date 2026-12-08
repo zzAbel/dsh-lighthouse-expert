@@ -743,6 +743,37 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
         metric.missingPeriods?.length || segments.length > 1 ? h('small', null, '存在缺失采样，未按零值填充。') : null);
     }
 
+    const bodyCards = new Set();
+    /** Definitions fold durable results within the host's session binding, never in a shared browser cache. */
+    function registerResultNode(ctx, { kind, accepts, identity, reduce, render }) {
+      if (!ctx.uiConversation?.events?.register) return;
+      ctx.slots.inject('conversation.chat.node', () => {
+        registerSlot(ctx.slots, { name: 'conversation.chat.node', key: kind }, render);
+        ctx.effect(() => {
+          const dispose = ctx.uiConversation.events.register({ kind, target: 'chat',
+            match: { 'tool/result': e => {
+              const d = e.data;
+              if (e.surfaceOp !== 'append' || d?.isError || d?.message?.isError || d?.meta?.isError ||
+                (d?.meta?.authStatus && d.meta.authStatus !== 'authorized') || !accepts(d?.meta)) return null;
+              const id = identity(d);
+              return id == null ? null : { id: String(id), role: 'start' };
+            } },
+            start: (_c, m) => reduce(undefined, m.event.data.meta),
+            update: (c, m) => reduce(c.state, m.event.data.meta),
+            buildViewNode: c => !c.start || !c.state ? null : { key: c.key, id: c.id, kind, target: 'chat',
+              anchorSeq: c.start.event.seq, location: c.start.location, groupTree: 'turn', visibility: 'visible', data: c.state },
+          });
+          bodyCards.add(kind);
+          return () => { bodyCards.delete(kind); dispose(); };
+        }, kind);
+      });
+    }
+    function registerBusinessCards(ctx) {
+      registerResultNode(ctx, { kind: 'lighthouse-monitor-view', accepts: monitorSnapshot,
+        identity: d => d.message?.source?.callId, reduce: (_state, meta) => monitorSnapshot(meta),
+        render: ({ node }) => h(MonitorCard, { snapshot: node.data }) });
+    }
+
     function ToolView(props) {
       const block = props.block;
       const value = block?.meta ?? props.value ?? props.result ?? props.meta;
@@ -761,7 +792,8 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const output = (block?.content ?? []).filter(x => x.type === "text").map(x => x.text).join("\n");
       if (block?.isError || value?.isError) return h("div", { className: "lex-tv" }, value?.message || output || "查询失败");
       const monitor = monitorSnapshot(value);
-      if (monitor) return h(MonitorCard, { snapshot: monitor });
+      if (monitor) return bodyCards.has('lighthouse-monitor-view') && props.callId != null
+        ? h('small', null, '监控趋势见本轮对话') : h(MonitorCard, { snapshot: monitor });
       if (!Array.isArray(instances)) return h("div", { className: "lex-tv" },
         h("pre", { className: "lex-tv__raw" }, output || JSON.stringify(value ?? {}, null, 2)));
       const failed = Array.isArray(value?.failedRegions) ? value.failedRegions.join("、") : "";
@@ -943,6 +975,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
 
       ctx.effect(() => ensureCss(), "lighthouse-style");
       ctx.inject(["sessions"], c => registerUpdateUi(c));
+      ctx.inject(['uiConversation'], registerBusinessCards);
 
       // 左侧入口：order 7（数值越小越靠上，按需调整与其他插件的相对位置）
       slots.inject("sidebar.footer.action", () =>

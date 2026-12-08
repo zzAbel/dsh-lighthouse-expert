@@ -28,6 +28,32 @@ const monitor = { tool: 'get_monitor_data', data: { instanceId: 'lhins-sample', 
   { indicator: 'CPU利用率', unit: '%', dataMap: { [stamp(0)]: 0, [stamp(1)]: 6, [stamp(4)]: 2 }, missingPeriods: [{ start: stamp(2), end: stamp(3), points: 2 }] },
   { indicator: '公网入带宽', unit: 'Mbps', dataMap: {} }] } }
 const result = meta => ({ phase: 'result', block: { meta } })
+const event = (meta, seq, turn = 3) => ({ type: 'tool/result', surfaceOp: 'append', seq, data: { turn, step: 1, message: { source: { callId: `call-${seq}` } }, meta } })
+function replay(def, events) {
+  const groups = new Map()
+  for (const e of events) {
+    const hit = def.match['tool/result'](e)
+    if (!hit) continue
+    const m = { event: e, location: { kind: 'step', turn: e.data.turn, step: e.data.step } }
+    const prev = groups.get(hit.id)
+    const ctx = prev ?? { key: `${def.kind}:${hit.id}`, id: hit.id, start: m, current: new Map() }
+    ctx.state = prev ? def.update(ctx, m) : def.start(ctx, m)
+    groups.set(hit.id, ctx)
+  }
+  return [...groups.values()].map(ctx => def.buildViewNode(ctx))
+}
+test('monitor result lives outside the tool group, replays from recorded metadata and keeps errors inline', () => {
+  const { definitions, slots } = harness({ conversation: true })
+  const def = definitions.get('lighthouse-monitor-view')
+  assert.ok(def)
+  const [node] = replay(def, [event(monitor, 8)])
+  assert.equal(node.groupTree, 'turn')
+  assert.equal(node.anchorSeq, 8)
+  assert.equal(tree(slots.get(node.kind)({ node })).some(n => n.type === 'svg'), true)
+  assert.equal(tree(slots.get('lighthouse_get_monitor_data')({ ...result(monitor), callId: 'call-8' })).some(n => n.type === 'svg'), false)
+  const bad = event(monitor, 9); bad.data.message.isError = true
+  assert.equal(replay(def, [bad]).length, 0)
+})
 test('monitor view keeps zero and isolated samples, breaks gaps and shows peak time in UTC', () => {
   const view = harness().slots.get('lighthouse_get_monitor_data')
   const nodes = tree(view(result(monitor)))
