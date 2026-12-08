@@ -707,6 +707,42 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       );
     }
 
+    const monitorSnapshot = meta => meta?.tool === 'get_monitor_data' && Array.isArray(meta.data?.metrics) &&
+      meta.data.metrics.length && meta.data.metrics.every(m => typeof m?.indicator === 'string') &&
+      Date.parse(meta.data.endTime) > Date.parse(meta.data.startTime) && meta.data.period > 0 ? meta.data : null;
+    const utcLabel = time => new Date(time).toISOString().slice(0, 19).replace('T', ' ');
+
+    /** Render only samples recorded by the tool; the time axis spans the requested window, including gaps. */
+    function MonitorCard({ snapshot }) {
+      const [selected, select] = useState(0);
+      const { metrics, startTime, endTime, period, instanceId, region } = snapshot;
+      const metric = metrics[selected] ?? metrics[0];
+      const start = Date.parse(startTime), end = Date.parse(endTime);
+      const points = Object.entries(metric.dataMap ?? {}).map(([t, v]) => [Date.parse(t), v])
+        .filter(([t, v]) => t >= start && t <= end && Number.isFinite(v)).sort((a, b) => a[0] - b[0]);
+      const peak = points.reduce((best, p) => !best || p[1] > best[1] ? p : best, null);
+      const unit = typeof metric.unit === 'string' ? metric.unit : '';
+      const bottom = points.reduce((v, p) => Math.min(v, p[1]), 0), top = Math.max(peak?.[1] ?? 0, 0);
+      const xy = ([t, v]) => [8 + (t - start) / (end - start) * 468, 90 - (v - bottom) / (top - bottom || 1) * 80];
+      const segments = [];
+      points.forEach((p, i) => {
+        if (!i || p[0] - points[i - 1][0] > period * 1000) segments.push([]);
+        segments.at(-1).push(xy(p));
+      });
+      return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': '实例监控趋势' },
+        h('strong', null, '实例监控 · ', instanceId || '历史查询', region ? ` · ${region}` : ''),
+        h('small', null, `${utcLabel(start)} — ${utcLabel(end)} UTC`),
+        h('div', { className: 'lex-tv__bar' }, ...metrics.map((m, i) => h('button', { key: m.indicator, type: 'button', className: 'lex-chip', 'aria-pressed': m === metric, onClick: () => select(i) }, m.indicator))),
+        peak ? h('div', null,
+          h('strong', null, `峰值 ${peak[1]}${unit}`), h('small', null, ` · ${utcLabel(peak[0])} UTC`),
+          h('svg', { viewBox: '0 0 480 100', width: '100%', role: 'img', 'aria-label': `${metric.indicator} (${unit})`, style: { display: 'block', maxHeight: 160, color: 'var(--dsw-alias-brand-primary,#0052d9)' } },
+            h('line', { x1: 8, x2: 476, y1: 90, y2: 90, stroke: 'currentColor', opacity: .2 }),
+            ...segments.map((seg, i) => seg.length === 1 ? h('circle', { key: i, cx: seg[0][0], cy: seg[0][1], r: 2.5, fill: 'currentColor' }) :
+              h('polyline', { key: i, points: seg.map(p => p.join(',')).join(' '), fill: 'none', stroke: 'currentColor', strokeWidth: 2 }))),
+          h('small', null, `${bottom}–${top}${unit} · ${points.length} 个观测点`)) : h('p', null, '该时段未取得监控点'),
+        metric.missingPeriods?.length || segments.length > 1 ? h('small', null, '存在缺失采样，未按零值填充。') : null);
+    }
+
     function ToolView(props) {
       const block = props.block;
       const value = block?.meta ?? props.value ?? props.result ?? props.meta;
@@ -724,6 +760,8 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       })) : undefined);
       const output = (block?.content ?? []).filter(x => x.type === "text").map(x => x.text).join("\n");
       if (block?.isError || value?.isError) return h("div", { className: "lex-tv" }, value?.message || output || "查询失败");
+      const monitor = monitorSnapshot(value);
+      if (monitor) return h(MonitorCard, { snapshot: monitor });
       if (!Array.isArray(instances)) return h("div", { className: "lex-tv" },
         h("pre", { className: "lex-tv__raw" }, output || JSON.stringify(value ?? {}, null, 2)));
       const failed = Array.isArray(value?.failedRegions) ? value.failedRegions.join("、") : "";

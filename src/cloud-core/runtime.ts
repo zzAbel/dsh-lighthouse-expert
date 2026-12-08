@@ -91,7 +91,7 @@ export class CloudRuntime {
       }, signal)
       metrics.push({ indicator, data, ...analyzeMetric(indicator, data, start, end, period) })
     }
-    return { metrics, period, startTime: start.toISOString(), endTime: end.toISOString(), note: 'Structured monitoring with MCP units and sampling periods. Missing points are reported, not filled or interpreted as a cause.' }
+    return { instanceId: params.InstanceId, region: params.Region, metrics, period, startTime: start.toISOString(), endTime: end.toISOString(), note: 'Structured monitoring with MCP units and sampling periods. Missing points are reported, not filled or interpreted as a cause.' }
   }
 
   private async executeCommand(params: Record<string, any>, signal: AbortSignal) {
