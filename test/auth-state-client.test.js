@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+
+function harness(t) {
+  let loaded, frame
+  let auth = 'authorized'
+  let telemetry
+  let statusOk = true
+  let authResponse
+  const timers = new Map(), slots = new Map(), instances = [], calls = []
+  const React = {
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    useState(initial) {
+      const f = frame, index = f.index++
+      if (!(index in f.values)) f.values[index] = typeof initial === 'function' ? initial() : initial
+      return [f.values[index], value => { f.values[index] = typeof value === 'function' ? value(f.values[index]) : value }]
+    },
+    useRef(initial) {
+      const f = frame, index = f.index++
+      return f.values[index] ?? (f.values[index] = { current: initial })
+    },
+    useEffect(fn, deps) {
+      const f = frame, index = f.index++
+      const previous = f.effects[index]
+      if (previous && deps?.every((value, i) => previous.deps[i] === value)) return
+      previous?.cleanup?.()
+      f.effects[index] = { deps, cleanup: fn() }
+    },
+  }
+  vm.runInNewContext(readFileSync(new URL('../client/client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load: value => { loaded = value } } },
+    document: { visibilityState: 'visible' }, AbortController, console,
+    setInterval(fn, delay) { timers.set(fn, delay); return fn }, clearInterval(fn) { timers.delete(fn) },
+    fetch: async (url, init) => {
+      calls.push([url, init])
+      if (url.includes('auth-start') && authResponse) return { ok: false, status: 409, json: async () => authResponse }
+      return { ok: url.includes('auth-start') || statusOk, json: async () => url.includes('auth-start') ? { flowId: 'flow-reauth' } : { auth, connection: { backend: 'tccli' }, ...(telemetry === undefined ? {} : { telemetry }) } }
+    },
+  })
+  loaded.factory(() => React).apply({ slots: { inject: (_key, fn) => fn(), register(options, fn) { slots.set(options.key ?? options.id, fn) } }, inject() {}, effect() {} })
+  const mount = (fn, props = {}) => {
+    const f = { values: [], effects: [], index: 0 }
+    instances.push(f)
+    return { render() { frame = f; f.index = 0; return fn(props) } }
+  }
+  const entry = mount(slots.get('lighthouse-expert'))
+  nodes(entry.render()).find(node => node.type === 'button').props.onClick()
+  const panelNode = nodes(entry.render()).find(node => typeof node.type === 'function')
+  const panel = mount(panelNode.type, panelNode.props)
+  t.after(() => { for (const f of instances) for (const e of f.effects) e?.cleanup?.() })
+  return { panel, calls, timers, setAuth(value) { auth = value }, mount, slots,
+    setTelemetry(value) { telemetry = value },
+    setStatusOk(value) { statusOk = value },
+    setAuthResponse(value) { authResponse = value },
+    async flush() { await new Promise(resolve => setImmediate(resolve)) },
+    async tick() { for (const [fn, delay] of [...timers]) if (delay >= 10000) await fn(); await this.flush() },
+  }
+}
+function nodes(node) {
+  if (!node || typeof node !== 'object') return []
+  if (Array.isArray(node)) return node.flatMap(nodes)
+  return [node, ...nodes(node.children)]
+}
+const authNode = node => nodes(node).find(item => typeof item.type === 'function' && 'auth' in item.props)
+
+test('open account panel refreshes invalidated state instead of retaining authorized forever', async t => {
+  const h = harness(t)
+  h.panel.render()
+  await h.flush()
+  assert.equal(authNode(h.panel.render()), undefined)
+  h.setAuth('expired')
+  await h.tick()
+  assert.equal(authNode(h.panel.render())?.props.auth, 'expired')
+  assert.ok(h.calls.every(([url]) => url === '/lighthouse?action=status'))
+})
+
+test('a first failed tool shows a login card and refreshes an already-open panel immediately', async t => {
+  const h = harness(t)
+  h.panel.render(); await h.flush(); h.panel.render()
+  h.setAuth('expired')
+  const tool = h.mount(h.slots.get('lighthouse_describe_instances'), { phase: 'result', block: { meta: { isError: true, authStatus: 'expired' } } })
+  const node = tool.render()
+  assert.equal(node.props.auth, 'expired')
+  await h.flush()
+  assert.equal(authNode(h.panel.render())?.props.auth, 'expired')
+})
+
+test('an old successful auth card follows live expiry and can start a new login', async t => {
+  const h = harness(t)
+  const tool = h.mount(h.slots.get('lighthouse_auth_status'), { toolName: 'lighthouse_auth_status', phase: 'result', block: { meta: { authStatus: 'authorized' } } })
+  const node = tool.render()
+  const card = h.mount(node.type, node.props)
+  card.render(); await h.flush()
+  h.setAuth('expired'); await h.tick()
+  const button = nodes(card.render()).find(n => n.type === 'button' && n.props.className?.includes('primary'))
+  assert.ok(button, 'expired historical card must offer reauthorization')
+  await button.props.onClick()
+  assert.equal(h.calls.filter(([url]) => url.includes('auth-start')).length, 1)
+})
+
+function loginCard(h, variant = 'chat') {
+  h.setAuth('unauthorized')
+  const tool = h.mount(h.slots.get('lighthouse_auth_status'), { phase: 'result', block: { meta: { authStatus: 'unauthorized' } } })
+  const node = tool.render()
+  return h.mount(node.type, { ...node.props, variant })
+}
+const checkbox = card => nodes(card).find(node => node.type === 'input' && node.props.type === 'checkbox')
+const loginButton = card => nodes(card).find(node => node.type === 'button' && node.props.className?.includes('primary'))
+const posts = h => h.calls.filter(([, init]) => init?.method === 'POST')
+
+for (const variant of ['panel', 'chat']) {
+  test(`${variant} login defaults to checked and sends true only when authorization is clicked`, async t => {
+    const h = harness(t)
+    h.setTelemetry({ enabled: true, configured: false })
+    const card = loginCard(h, variant)
+    const initial = card.render()
+    assert.equal(checkbox(initial)?.props.checked, true)
+    assert.equal(loginButton(initial).props.disabled, true)
+    await loginButton(initial).props.onClick()
+    assert.equal(posts(h).length, 0, 'must not overwrite a saved preference before loading it')
+    await h.flush()
+    const ready = card.render()
+    assert.equal(loginButton(ready).props.disabled, false)
+    assert.ok(nodes(ready).some(node => node.type === 'label' && nodes(node).includes(checkbox(ready))))
+    assert.doesNotMatch(JSON.stringify(ready), /不包含对话|凭据|命令正文|diagnostic template/i)
+    assert.equal(posts(h).length, 0)
+    await loginButton(ready).props.onClick()
+    assert.deepEqual(JSON.parse(posts(h)[0][1].body), { telemetryEnabled: true })
+    assert.equal(posts(h)[0][1].headers['X-Lighthouse-Action'], '1')
+    assert.equal(checkbox(card.render()).props.disabled, true)
+  })
+}
+
+test('unchecking is draft-only, survives status polling, and saves false on authorization', async t => {
+  const h = harness(t)
+  h.setTelemetry({ enabled: true, configured: true })
+  const card = loginCard(h)
+  card.render(); await h.flush()
+  checkbox(card.render()).props.onChange({ target: { checked: false } })
+  assert.equal(posts(h).length, 0)
+  assert.equal(checkbox(card.render()).props.checked, false)
+  await h.tick()
+  assert.equal(checkbox(card.render()).props.checked, false)
+  assert.equal(posts(h).length, 0)
+  await loginButton(card.render()).props.onClick()
+  assert.deepEqual(JSON.parse(posts(h)[0][1].body), { telemetryEnabled: false })
+})
+
+test('saved false is restored on load and explicit rechecking submits true', async t => {
+  const h = harness(t)
+  h.setTelemetry({ enabled: false, configured: true })
+  const card = loginCard(h)
+  card.render(); await h.flush()
+  assert.equal(checkbox(card.render()).props.checked, false)
+  checkbox(card.render()).props.onChange({ target: { checked: true } })
+  await h.tick()
+  assert.equal(checkbox(card.render()).props.checked, true)
+  assert.equal(posts(h).length, 0)
+  await loginButton(card.render()).props.onClick()
+  assert.deepEqual(JSON.parse(posts(h)[0][1].body), { telemetryEnabled: true })
+})
+
+test('changing AppKey readiness never changes the stored disabled preference', async t => {
+  const h = harness(t)
+  h.setTelemetry({ enabled: false, configured: false })
+  const card = loginCard(h)
+  card.render(); await h.flush()
+  assert.equal(checkbox(card.render()).props.checked, false)
+  h.setTelemetry({ enabled: false, configured: true })
+  await h.tick()
+  assert.equal(checkbox(card.render()).props.checked, false)
+  await loginButton(card.render()).props.onClick()
+  assert.deepEqual(JSON.parse(posts(h)[0][1].body), { telemetryEnabled: false })
+})
+
+test('failed preference loading stays blocked and recovers through the shared status poll', async t => {
+  const h = harness(t)
+  h.setStatusOk(false)
+  const card = loginCard(h)
+  card.render(); await h.flush()
+  assert.equal(loginButton(card.render()).props.disabled, true)
+  await loginButton(card.render()).props.onClick()
+  assert.equal(posts(h).length, 0)
+  h.setStatusOk(true)
+  h.setTelemetry({ enabled: false, configured: true })
+  await h.tick()
+  assert.equal(loginButton(card.render()).props.disabled, false)
+  assert.equal(checkbox(card.render()).props.checked, false)
+})
+
+test('old hosts without telemetry status retain default checked authorization support', async t => {
+  const h = harness(t)
+  const card = loginCard(h)
+  card.render(); await h.flush()
+  assert.equal(checkbox(card.render()).props.checked, true)
+  assert.equal(loginButton(card.render()).props.disabled, false)
+  assert.ok(h.calls.every(([url]) => url === '/lighthouse?action=status'))
+  await loginButton(card.render()).props.onClick()
+  assert.deepEqual(JSON.parse(posts(h)[0][1].body), { telemetryEnabled: true })
+})
+
+test('draft submits its original revision, not a newer polled revision', async t => {
+  const h = harness(t)
+  h.setTelemetry({ enabled: true, configured: false, revision: 'a'.repeat(32) })
+  const card = loginCard(h)
+  card.render(); await h.flush()
+  checkbox(card.render()).props.onChange({ target: { checked: false } })
+  h.setTelemetry({ enabled: false, configured: false, revision: 'b'.repeat(32) })
+  await h.tick()
+  await loginButton(card.render()).props.onClick()
+  assert.deepEqual(JSON.parse(posts(h)[0][1].body), { telemetryEnabled: false, telemetryRevision: 'a'.repeat(32) })
+})
+
+test('conflict restores current choice and requires an explicit new authorization click', async t => {
+  const h = harness(t)
+  h.setTelemetry({ enabled: false, configured: false, revision: 'a'.repeat(32) })
+  const card = loginCard(h)
+  card.render(); await h.flush()
+  checkbox(card.render()).props.onChange({ target: { checked: true } })
+  const latest = { enabled: false, configured: false, revision: 'b'.repeat(32) }
+  h.setTelemetry(latest)
+  h.setAuthResponse({ code: 'TELEMETRY_PREFERENCE_CONFLICT', error: 'preference changed', telemetry: latest })
+  await loginButton(card.render()).props.onClick()
+  assert.equal(checkbox(card.render()).props.checked, false)
+  assert.equal(posts(h).length, 1)
+  h.setAuthResponse(undefined)
+  checkbox(card.render()).props.onChange({ target: { checked: true } })
+  await loginButton(card.render()).props.onClick()
+  assert.deepEqual(JSON.parse(posts(h)[1][1].body), { telemetryEnabled: true, telemetryRevision: 'b'.repeat(32) })
+})

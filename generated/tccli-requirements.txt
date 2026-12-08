@@ -1,0 +1,36 @@
+# TCCLI runtime lock (official PyPI distributions; crcmod is source-only).
+tccli==3.1.208.1 \
+    --hash=sha256:bdbfecb09cf3eeb112bf2103230675433fc567607a493325a1f89b1f7c94f8f1
+cos_python_sdk_v5==1.9.38 \
+    --hash=sha256:1d3dd3be2bd992b2e9c2dcd018e2596aa38eab022dbc86b4a5d14c8fc88370e6
+jmespath==1.1.0 \
+    --hash=sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64
+requests==2.34.2 \
+    --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
+six==1.17.0 \
+    --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
+tencentcloud-sdk-python==3.1.215 \
+    --hash=sha256:8d875b5e9e74b303e9c08fb6e9bd4351bf36ea4f0340f8d8b5c064673f7f70c9
+crcmod==1.7 \
+    --hash=sha256:dc7051a0db5f2bd48665a990d3ec1cc305a466a77358ca4492826f41f283601e
+pycryptodome==4.6.0 \
+    --hash=sha256:0500c66f8cc33db5450f24aedd10a6e430e4d83c377dbd8ca0e845ae27b4312f \
+    --hash=sha256:14fdb308aef1c02ab72ab4145a347ed49aed9698f5b18ac4d6b0a5532dae75a0 \
+    --hash=sha256:24bcca6649d20351e421310f599074440627bdd2105513d4e6009f6d36ec7c70 \
+    --hash=sha256:3c43c2adbcdde07eaaed06eeef4e9e1efb0e30c88e586a9360958522d0e13ad3 \
+    --hash=sha256:4aaa3413d9965c07035b1db8feb2755969568943d0aa0fee1d06ef393ab6aab4 \
+    --hash=sha256:4b4879933c339e34d470106320781d9e8f47f2c6d045ceb730ced3dec5739007 \
+    --hash=sha256:5368974cf1f781f4d1307ccb13aedf2a26d124343cf7128efda8dead086bc225 \
+    --hash=sha256:880cb3967e12576f7d377d050f11884049351cde3af43d87a4a758d682483deb \
+    --hash=sha256:b82b105408dc80872fb5dd2003867e2e3e641d5a014bc655ba27d28fc5adef1b \
+    --hash=sha256:ba53f9d00c87bad44854596e32977cefe3d9edcadea5f6d8955be95332fb20b5
+xmltodict==1.0.4 \
+    --hash=sha256:a4a00d300b0e1c59fc2bfccb53d7b2e88c32f200df138a0dd2229f842497026a
+certifi==2026.11.20 \
+    --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+charset-normalizer==3.5.3 \
+    --hash=sha256:96e268b0cbda016ac519513294fcd17032264085b600abaac58b93049477e132
+idna==3.20 \
+    --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
+urllib3==2.8.0 \
+    --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3

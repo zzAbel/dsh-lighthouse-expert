@@ -1,0 +1,150 @@
+{
+  "CPU利用率": {
+    "monitorAnalysis": {
+      "Namespace": "QCE/LIGHTHOUSE",
+      "MetricName": "CpuUsage",
+      "DimensionName": "InstanceId",
+      "Description": "CPU利用率"
+    },
+    "alarmSettings": {
+      "Namespace": "lighthouse_basic",
+      "MetricName": "CpuUsage",
+      "DimensionName": "InstanceId",
+      "Description": "CPU利用率",
+      "ContinuePeriod": [
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "unit": "%"
+  },
+  "内存利用率": {
+    "monitorAnalysis": {
+      "Namespace": "QCE/LIGHTHOUSE",
+      "MetricName": "MemUsage",
+      "DimensionName": "InstanceId",
+      "Description": "内存利用率"
+    },
+    "alarmSettings": {
+      "Namespace": "lighthouse_basic",
+      "MetricName": "MemUsage",
+      "DimensionName": "InstanceId",
+      "Description": "内存利用率",
+      "ContinuePeriod": [
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "unit": "%"
+  },
+  "公网出带宽": {
+    "monitorAnalysis": {
+      "Namespace": "QCE/LIGHTHOUSE",
+      "MetricName": "WanOuttraffic",
+      "DimensionName": "InstanceId",
+      "Description": "公网出带宽"
+    },
+    "alarmSettings": {
+      "Namespace": "lighthouse_basic",
+      "MetricName": "WanOuttraffic",
+      "DimensionName": "InstanceId",
+      "Description": "公网出带宽",
+      "ContinuePeriod": [
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "unit": "Mbps"
+  },
+  "公网入带宽": {
+    "monitorAnalysis": {
+      "Namespace": "QCE/LIGHTHOUSE",
+      "MetricName": "WanIntraffic",
+      "DimensionName": "InstanceId",
+      "Description": "公网入带宽"
+    },
+    "alarmSettings": {
+      "Namespace": "lighthouse_basic",
+      "MetricName": "WanIntraffic",
+      "DimensionName": "InstanceId",
+      "Description": "公网入带宽",
+      "ContinuePeriod": [
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "unit": "Mbps"
+  },
+  "磁盘利用率": {
+    "monitorAnalysis": {
+      "Namespace": "QCE/LIGHTHOUSE",
+      "MetricName": "CvmDiskUsage",
+      "DimensionName": "InstanceId",
+      "Description": "磁盘利用率"
+    },
+    "alarmSettings": {
+      "Namespace": "lighthouse_basic",
+      "MetricName": "CvmDiskUsage",
+      "DimensionName": "InstanceId",
+      "Description": "磁盘利用率",
+      "ContinuePeriod": [
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "unit": "%"
+  },
+  "出带宽使用率": {
+    "monitorAnalysis": {
+      "Namespace": "QCE/LIGHTHOUSE",
+      "MetricName": "OutBandUsage",
+      "DimensionName": "InstanceId",
+      "Description": "出带宽使用率"
+    },
+    "alarmSettings": {
+      "Namespace": "lighthouse_basic",
+      "MetricName": "Outratio",
+      "DimensionName": "InstanceId",
+      "Description": "出带宽使用率",
+      "ContinuePeriod": [
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "unit": "%"
+  },
+  "公网流量包": {
+    "alarmSettings": {
+      "Namespace": "lh_traffic",
+      "MetricName": "TrafficPackageRemainingPercent",
+      "DimensionName": [
+        "tfpid",
+        "appid"
+      ],
+      "Description": "公网流量包剩余百分比",
+      "ContinuePeriod": [
+        1
+      ],
+      "Operator": "lt"
+    },
+    "unit": "%"
+  }
+}

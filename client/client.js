@@ -1,0 +1,1008 @@
+/**
+ * 体验轻量云插件 —— client 侧（浏览器）。
+ *
+ * 由 DSH WebUI 的 ModuleLoader 在浏览器执行：
+ *   window.__ModuleLoader__.load({ id, factory: (require) => ({ inject, apply }) })
+ *
+ * 注册内容：
+ *   1. sidebar.footer.action 左侧导航入口（order 决定在侧栏底部操作区的排序，
+ *      数值越小越靠上；不同 DSH 环境内置入口不同，位置自适应）
+ *   2. 点击弹出的操作面板（授权引导 / 实例列表），数据来自 host 的 /lighthouse 路由
+ *   3. tool.call.toolview —— 三个工具的对话卡片渲染
+ */
+window.__ModuleLoader__.load({
+  id: "dsh-lighthouse-expert",
+  factory: (require) => {
+    const React = require("react");
+    const h = React.createElement;
+    const { useEffect, useState } = React;
+
+    // ---- 样式（lex- 前缀，主题色对齐 dsw CSS 变量）----
+    const CSS = `
+.lex-entry{position:relative}
+.lex-trigger{display:flex;align-items:center;gap:4px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,inherit);font:inherit;font-size:14px;cursor:pointer;transition:background .16s;text-align:left}
+.lex-trigger:hover{background:var(--dsw-interactive-bg-hover,rgba(38,49,72,.06))}
+.lex-trigger__label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:-2px}
+.lex-overlay{position:fixed;inset:0;z-index:2147483000;background:var(--dsw-alias-bg-mask-3,rgba(15,23,42,.48));display:flex;align-items:center;justify-content:center;padding:24px 16px;box-sizing:border-box}
+.lex-drawer{position:relative;width:min(680px,100%);max-height:min(82vh,800px);margin:0 auto;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,inherit);border:1px solid var(--dsw-alias-border-l2,#9aa5b5);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(15,23,42,.28)}
+.lex-close{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,#d1d5db);background:var(--dsw-alias-bg-layer-3,#fff);cursor:pointer;font-size:18px;line-height:1;color:var(--dsw-alias-label-secondary,#6b7280);z-index:2}
+.lex-head{display:flex;gap:14px;align-items:center;padding:18px 48px 16px 18px;border-bottom:1px solid var(--dsw-alias-border-l2,#e5e7eb)}
+.lex-title{font-size:16px;font-weight:650}
+.lex-sub{font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280);margin-top:2px}
+.lex-body{overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.lex-card{display:flex;gap:12px;align-items:center;background:var(--dsw-alias-bg-layer-3,#fff);border:1px solid var(--dsw-alias-border-l2,#e5e7eb);border-radius:12px;padding:12px}
+.lex-card__dot{width:10px;height:10px;border-radius:50%;flex:none;align-self:center;margin:0 2px}
+.lex-card__dot--ok{background:#00a870}
+.lex-card__dot--off{background:#9aa4b2}
+.lex-card__dot--busy{background:#ff9c00}
+.lex-card__main{flex:1;min-width:0}
+.lex-card__name{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lex-card__meta{font-size:11px;color:var(--dsw-alias-label-tertiary,#6b7280);margin-top:2px}
+.lex-badge{flex:none;font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600}
+.lex-badge--ok{background:#e6fff4;color:#00875a}
+.lex-badge--off{background:#f2f3f5;color:#6b7280}
+.lex-badge--busy{background:#e8f1ff;color:#0052d9}
+.lex-auth{padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:left;overflow:auto;min-height:0}
+.lex-auth>p{color:var(--dsw-alias-label-secondary,#4b5563);font-size:13px;line-height:1.7;margin:0}
+.lex-btn{appearance:none;border:1px solid transparent;border-radius:8px;padding:9px 20px;font:inherit;font-size:13px;cursor:pointer;text-align:center;white-space:nowrap;transition:background .16s,border-color .16s,color .16s}
+.lex-btn--primary{background:#0052d9;color:#fff;min-width:112px}
+.lex-btn--primary:hover:not(:disabled){background:#3a73e8}
+.lex-btn--primary:disabled{opacity:.55;cursor:default}
+.lex-btn--ghost{background:transparent;border-color:var(--dsw-alias-border-l2,#dcdfe6);color:var(--dsw-alias-label-secondary,#4b5563);min-width:96px}
+.lex-btn--ghost:hover{color:#e5484d;border-color:#e5484d;background:rgba(229,72,77,.06)}
+.lex-btn:focus-visible{outline:2px solid #0052d9;outline-offset:2px}
+.lex-actions{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap}
+.lex-state{padding:32px;text-align:center;color:var(--dsw-alias-label-tertiary,#6b7280);font-size:13px}
+.lex-post{gap:10px}
+.lex-post-headline-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lex-post-headline{font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary,#111827)}
+.lex-revoke-btn{border:1px solid var(--dsw-alias-border-l2,#dcdfe6);background:var(--dsw-alias-bg-layer-3,#fff);color:var(--dsw-alias-label-secondary,#4b5563);font:inherit;font-size:12px;padding:5px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;transition:color .16s,border-color .16s,background .16s}
+.lex-revoke-btn:hover{color:#e5484d;border-color:#e5484d;background:rgba(229,72,77,.06)}
+.lex-post-features{font-size:12.5px;line-height:1.9;color:var(--dsw-alias-label-secondary,#4b5563);background:var(--dsw-alias-card-fill,rgba(127,127,127,.1));border-radius:8px;padding:10px 12px}
+.lex-post-hint{font-size:12.5px;color:var(--dsw-alias-label-tertiary,#6b7280);line-height:1.7;margin:0}
+.lex-foot{padding:10px 18px 14px;border-top:1px solid var(--dsw-alias-border-l2,#e5e7eb)}
+.lex-foot .lex-post-hint{font-size:12px}
+.lex-post-examples{font-size:12.5px;color:var(--dsw-alias-label-secondary,#4b5563);line-height:1.8;margin:0}
+.lex-feature-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;font-size:12.5px;color:var(--dsw-alias-label-secondary,#4b5563);background:var(--dsw-alias-card-fill,rgba(127,127,127,.1));border-radius:8px;padding:12px 14px;text-align:left}
+.lex-feature-grid span{white-space:nowrap}
+.lex-auth-card{box-sizing:border-box;padding:18px;border:1px solid var(--dsw-alias-border-l2,#e1e7ef);border-radius:10px;background:var(--dsw-alias-card-fill,rgba(50,100,180,.035));text-align:left;color:var(--dsw-alias-label-primary,#1f2937);container-type:inline-size}
+.lex-auth-card--chat{width:100%;max-width:560px;min-width:0;margin:8px 0;padding:16px}
+.lex-auth-card__header{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:12px;line-height:20px;font-weight:600;color:var(--dsw-alias-label-secondary,#586477)}
+.lex-auth-card__brand{display:flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border-radius:6px;color:var(--dsw-alias-brand-primary,#0052d9);background:var(--dsw-interactive-bg-hover,rgba(0,82,217,.07))}
+.lex-auth-card .lex-auth-card__footer{padding-top:12px;margin:14px 0 0;border-top:1px solid var(--dsw-alias-border-l2,#e1e7ef);font-size:11px;line-height:1.7;color:var(--dsw-alias-label-tertiary,#697586)}
+.lex-auth-card__row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.lex-auth-card__status{display:flex;align-items:flex-start;gap:10px;flex:1 1 230px;min-width:0}
+.lex-auth-card__indicator{width:8px;height:8px;flex:none;margin:7px 4px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#8793a3)}
+.lex-auth-card--pending .lex-auth-card__indicator{box-sizing:border-box;width:16px;height:16px;margin:3px 0;border:2px solid var(--dsw-alias-border-l2,#dbe5f3);border-top-color:var(--dsw-alias-brand-primary,#0052d9);background:transparent;animation:lex-auth-spin 1s linear infinite}
+.lex-auth-card--authorized .lex-auth-card__indicator{background:#00875a}
+.lex-auth-card--error .lex-auth-card__indicator,.lex-auth-card--timeout .lex-auth-card__indicator{background:#c0392b}
+.lex-auth-card__copy{min-width:0}
+.lex-auth-card__title{font-size:14px;line-height:22px;font-weight:600}
+.lex-auth-card .lex-auth-card__desc{font-size:12px;line-height:1.7;color:var(--dsw-alias-label-secondary,#586477);margin:4px 0 0;overflow-wrap:anywhere}
+.lex-auth-card__trust{display:block;font-size:11px;line-height:18px;color:var(--dsw-alias-label-tertiary,#697586);margin-top:6px}
+.lex-auth-card__actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;margin-left:auto}
+.lex-auth-card .lex-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-width:0;height:36px;padding:0 14px;margin:0;font-size:13px;font-weight:500;line-height:20px;text-decoration:none}
+.lex-auth-card a.lex-btn--primary{color:#fff}
+.lex-auth-card .lex-btn--ghost:hover{background:var(--dsw-interactive-bg-hover,rgba(38,49,72,.06));color:var(--dsw-alias-label-primary,#1f2937);border-color:var(--dsw-alias-border-l2,#b6c0ce)}
+.lex-auth-card .lex-btn:disabled{cursor:not-allowed;opacity:.55}
+.lex-auth-code{border-top:1px solid var(--dsw-alias-border-l2,#e1e7ef);margin-top:16px;padding-top:16px}
+.lex-auth-code__row{display:flex;align-items:flex-end;gap:8px}
+.lex-auth-code__field{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;font-size:12px;font-weight:500;line-height:18px}
+.lex-auth-code__input{box-sizing:border-box;width:100%;min-width:0;height:36px;border:1px solid var(--dsw-alias-border-l2,#c9d1dc);border-radius:8px;background:var(--dsw-alias-bg-layer-2,#fff);padding:0 12px;font:inherit;font-weight:400;color:inherit}
+.lex-auth-code__input::placeholder{color:var(--dsw-alias-label-tertiary,#788493)}
+.lex-auth-code__input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#0052d9);outline-offset:2px}
+.lex-auth-card .lex-auth-code__hint{font-size:11px;line-height:1.7;color:var(--dsw-alias-label-tertiary,#697586);margin:8px 0 0}
+.lex-auth-card .lex-auth-card__error{margin:12px 0 0;color:#c0392b;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.lex-auth-telemetry{margin-top:14px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2,#e1e7ef)}
+.lex-auth-telemetry__label{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:20px;cursor:pointer}
+.lex-auth-telemetry__label input{flex:none;margin:3px 0;accent-color:var(--dsw-alias-brand-primary,#0052d9)}
+@keyframes lex-auth-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.lex-auth-card--pending .lex-auth-card__indicator{animation:none}}
+@container(max-width:360px){.lex-auth-card__status{flex-basis:100%}.lex-auth-code__row{flex-wrap:wrap}.lex-auth-code__field{flex-basis:100%}.lex-auth-code__row>.lex-btn{margin-left:auto}}
+@media(max-width:520px){.lex-auth{padding:16px}.lex-auth-card{padding:14px}.lex-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.lex-feature-grid span{white-space:normal}}
+.lex-error{margin:0;padding:10px 18px 14px;color:#c0392b;font-size:12px}
+.lex-tv{display:flex;flex-direction:column;gap:10px;padding:4px 2px}
+.lex-tv__summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lex-tv__summary .lex-sub{margin-top:0}
+.lex-tv__bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.lex-tv__search{flex:1;min-width:140px;font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);background:var(--dsw-alias-bg-layer-3,#fff);color:inherit}
+.lex-chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);background:transparent;color:var(--dsw-alias-label-secondary,#4b5563);cursor:pointer}
+.lex-chip--on{background:var(--dsw-alias-card-fill,rgba(127,127,127,.1));color:var(--dsw-alias-label-primary,inherit);font-weight:600}
+.lex-link{font-size:12px;background:none;border:none;padding:0;cursor:pointer;color:var(--dsw-alias-brand-primary,#0052d9)}
+.lex-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto;overscroll-behavior:contain}
+.lex-list .lex-card{padding:8px 12px;gap:10px}
+.lex-card--dense .lex-card__meta{font-size:11px}
+.lex-tv__raw{font-size:11px;background:var(--dsw-alias-markdown-tag,#f3f4f6);border-radius:8px;padding:10px;overflow:auto;margin:0}
+.lex-update{margin:12px 0;padding:14px 16px;border:1px solid var(--dsw-alias-border-l2,#dce3ed);border-left:3px solid var(--dsw-alias-brand-primary,#0052d9);border-radius:8px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,inherit);max-width:580px;box-sizing:border-box}
+.lex-update__heading{font-size:12px;color:var(--dsw-alias-label-secondary,#586477);font-weight:600}
+.lex-update__versions{font-size:16px;line-height:26px;margin:5px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lex-update__versions>span{padding:0 7px;color:var(--dsw-alias-label-tertiary,#8793a3)}
+.lex-update__hint{margin:4px 0 12px;font-size:12px;line-height:1.7;color:var(--dsw-alias-label-secondary,#586477)}
+.lex-update__actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.lex-update .lex-btn{min-width:0;padding:7px 12px;font-size:12px}
+.lex-update .lex-btn--ghost:hover{color:var(--dsw-alias-label-primary,inherit);border-color:var(--dsw-alias-border-l2,#9aa5b5);background:var(--dsw-interactive-bg-hover,rgba(38,49,72,.06))}
+/* ── DSH 0.2.1-rc.2 侧栏 footer 插槽适配 ──
+   新版 footerActions 容器为横向布局且高度受限（约 50px），多个插件入口会横向重叠
+   （skillhub 同样受影响）。恢复「侧栏底部操作区」的纵向列表语义；
+   用属性包含选择器，兼容宿主类名前缀（dsh-llx_x_*）的版本间变化。 */
+div[class*="footerActions"]{flex-direction:column !important;height:auto !important;max-height:none !important;overflow:visible !important}
+div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
+`;
+    let cssDone = false;
+    function ensureCss() {
+      if (cssDone) return;
+      cssDone = true;
+      const el = document.createElement("style");
+      el.textContent = CSS;
+      document.head.appendChild(el);
+    }
+
+    // ---- i18n（当前默认中文；可接入 locale 服务实现多语言切换）----
+    const ZH = {
+      "entry.title": "🚀 体验轻量云插件",
+      "panel.subtitle": "腾讯云轻量应用服务器连接器",
+      "auth.desc": "连接腾讯云轻量应用服务器前，需要先完成授权。授权仅用于访问你自己的实例资源，不会扩大权限。",
+      "auth.features": ["🖥 查询/管理实例", "🛡 配置防火墙", "📸 管理快照备份", "💾 查看云硬盘", "🌐 域名解析(DNSPod)", "📊 监控与告警", "🧰 远程执行命令"],
+      "auth.go": "授权连接",
+      "auth.waiting": "等待授权完成…请在弹出的腾讯云页面完成登录授权",
+      "auth.fail": "授权失败",
+      "auth.timeout": "授权超时，请重试",
+      "post.headline": "✅ 授权成功，已连接；可用能力以当前工具清单为准",
+      "post.desc": "直接在下方对话框告诉我你想做什么，例如：",
+      "post.examples": "“查下我的服务器” · “看看防火墙规则” · “看看CPU监控” · “看看流量包还剩多少”",
+      "post.revoke": "取消授权",
+      "state.checking": "正在检查授权状态…",
+      "auth.card.idle": "连接腾讯云账号",
+      "auth.card.installing": "正在准备运行环境",
+      "auth.card.preparing": "正在准备授权",
+      "auth.card.waiting": "等待腾讯云授权",
+      "auth.card.remote": "完成授权并填写验证码",
+      "auth.card.authorized": "已连接腾讯云",
+      "auth.card.cancelled": "已取消本次授权",
+      "auth.card.error": "暂时无法完成授权",
+      "auth.card.timeout": "授权已超时",
+      "auth.card.browserHint": "在新打开的页面完成授权，完成后这里会自动更新。",
+      "auth.card.remoteHint": "前往腾讯云完成授权，再将页面上的验证码填入下方。",
+      "auth.card.preparingHint": "正在检查连接，请稍候。",
+      "auth.card.successHint": "请重新发起原操作；写操作仍需审批。",
+      "auth.card.idleHint": "登录后即可查询资源、管理实例与解析。",
+      "auth.card.installHint": "自动准备 TCCLI 及所需运行时，不修改系统环境。",
+      "auth.card.cancelledHint": "需要连接时，可重新发起登录。",
+      "auth.card.trust": "腾讯云官方 · cloud.tencent.com",
+      "auth.card.cancel": "取消",
+      "auth.card.open": "前往授权",
+      "auth.card.openLabel": "前往腾讯云官方授权页（新窗口）",
+      "auth.card.login": "登录腾讯云",
+      "auth.card.retry": "重新登录",
+      "auth.card.install": "安装并授权",
+      "auth.card.codeLabel": "授权验证码",
+      "auth.card.codePlaceholder": "粘贴腾讯云授权页上的验证码",
+      "auth.card.submit": "提交验证码",
+      "auth.card.submitting": "提交中…",
+      "auth.card.security": "验证码仅交给当前宿主的 TCCLI，插件不保存。请勿发送到对话。",
+      "auth.card.chatTitle": "腾讯云连接",
+      "auth.card.chatFooter": "在腾讯云官方页面完成登录；写操作仍需审批。",
+      "auth.card.expired": "授权已过期",
+      "auth.card.expiredHint": "请重新登录腾讯云，再继续刚才的操作。",
+      "auth.telemetry.conflict": "上报设置已更新，请确认当前选择后重新授权。",
+      "auth.telemetry.label": "同意上报使用与诊断数据",
+      "auth.telemetry.hint": "上报使用与诊断数据，用于优化产品体验。不勾选不影响插件功能使用",
+      "update.title": "轻量云插件有新版本",
+      "update.hint": "基于已有检查记录。可交给 Agent 核对升级条件；安装需审批，重启另行确认。",
+      "update.upgrade": "让 Agent 升级",
+      "update.sent": "已交给 Agent",
+      "update.snooze": "稍后提醒",
+      "update.ignore": "忽略此版本",
+      "update.checking": "正在检查插件更新…",
+      "update.current": "当前插件版本不低于最新发行版。",
+      "update.failed": "暂时无法确认更新，请稍后重试；这不代表已是最新版。",
+      "update.unavailableSession": "当前会话不可用，请在对话中提出升级请求。",
+      "update.submitFailed": "升级请求未送达，请重试或在对话中提出升级请求。",
+      "update.prompt": "请先重新检查轻量云插件当前版本和官方最新版本。这张卡片曾记录候选版本 {version}，可能已过期，不要直接按历史版本安装。确认仍有兼容新版后，请核对官方安装资产和可恢复的旧版本备份，并帮我按宿主审批流程下载及安装，保留授权和审批配置；重启宿主需要另行确认。若缺少安全升级能力请说明阻塞，不要直接卸载当前插件。",
+    };
+    const EN = {
+      "entry.title": "🚀 Lighthouse Plugin",
+      "panel.subtitle": "Tencent Cloud Lighthouse connector",
+      "auth.desc": "Authorization is required before connecting to Tencent Cloud Lighthouse. It only grants access to your own instances.",
+      "auth.features": ["🖥 manage instances", "🛡 configure firewalls", "📸 snapshots & backups", "💾 cloud disks", "🌐 DNS (DNSPod)", "📊 monitoring & alarms", "🧰 remote commands"],
+      "auth.go": "Authorize",
+      "auth.waiting": "Waiting for authorization… please finish login in the Tencent Cloud page",
+      "auth.fail": "Authorization failed",
+      "auth.timeout": "Authorization timed out, please retry",
+      "post.headline": "✅ Authorized — all cloud capabilities connected",
+      "post.desc": "Just tell me what you want in the chat, e.g.:",
+      "post.examples": "\"list my servers\" · \"show firewall rules\" · \"check CPU metrics\"",
+      "post.revoke": "Revoke access",
+      "state.checking": "Checking authorization…",
+      "auth.card.idle": "Connect your Tencent Cloud account",
+      "auth.card.installing": "Preparing the runtime",
+      "auth.card.preparing": "Preparing authorization",
+      "auth.card.waiting": "Waiting for Tencent Cloud authorization",
+      "auth.card.remote": "Authorize and enter your code",
+      "auth.card.authorized": "Connected to Tencent Cloud",
+      "auth.card.cancelled": "Authorization cancelled",
+      "auth.card.error": "Unable to complete authorization",
+      "auth.card.timeout": "Authorization timed out",
+      "auth.card.browserHint": "Complete authorization in the new window. This status updates automatically.",
+      "auth.card.remoteHint": "Authorize on Tencent Cloud, then paste the verification code below.",
+      "auth.card.preparingHint": "Checking the connection. Please wait.",
+      "auth.card.successHint": "Please request your operation again. Writes still require approval.",
+      "auth.card.idleHint": "Sign in to query resources and manage instances and DNS.",
+      "auth.card.installHint": "TCCLI and its runtime are prepared without changing your system environment.",
+      "auth.card.cancelledHint": "You can sign in again when ready.",
+      "auth.card.trust": "Official Tencent Cloud · cloud.tencent.com",
+      "auth.card.cancel": "Cancel",
+      "auth.card.open": "Authorize",
+      "auth.card.openLabel": "Open official Tencent Cloud authorization (new window)",
+      "auth.card.login": "Sign in",
+      "auth.card.retry": "Try again",
+      "auth.card.install": "Install & authorize",
+      "auth.card.codeLabel": "Verification code",
+      "auth.card.codePlaceholder": "Paste the code from Tencent Cloud",
+      "auth.card.submit": "Submit code",
+      "auth.card.submitting": "Submitting…",
+      "auth.card.security": "The code is sent only to TCCLI on this host, never stored by the plugin. Do not send it in chat.",
+      "auth.card.chatTitle": "Tencent Cloud connection",
+      "auth.card.chatFooter": "Sign in on the official Tencent Cloud page. Writes still require approval.",
+      "auth.card.expired": "Authorization expired",
+      "auth.card.expiredHint": "Sign in again, then retry your previous request.",
+      "auth.telemetry.conflict": "Reporting settings changed. Review the current choice and authorize again.",
+      "auth.telemetry.label": "Allow usage and diagnostic reporting",
+      "auth.telemetry.hint": "Reports usage and diagnostic data to help improve the product. Leaving it unchecked does not affect plugin features.",
+      "update.title": "Lighthouse plugin update available",
+      "update.hint": "From a completed check. Ask the Agent to verify the upgrade; installation needs approval and restarting needs separate confirmation.",
+      "update.upgrade": "Upgrade with Agent",
+      "update.sent": "Sent to Agent",
+      "update.snooze": "Remind me later",
+      "update.ignore": "Ignore this version",
+      "update.checking": "Checking plugin updates…",
+      "update.current": "The installed plugin is not older than the latest release.",
+      "update.failed": "Unable to check updates. Try again later; this does not mean the plugin is up to date.",
+      "update.unavailableSession": "This session is unavailable. Request the upgrade in chat.",
+      "update.submitFailed": "The upgrade request was not delivered. Retry or request it in chat.",
+      "update.prompt": "Recheck the installed Lighthouse plugin and latest official release first. This card recorded candidate {version}, which may be outdated; do not install a historical target directly. If a compatible newer release still exists, verify its official install asset and recoverable backup, then help me download and install it with host approval. Preserve authorization and approval settings, and confirm a host restart separately. If safe upgrading is unavailable, explain the blocker instead of uninstalling the current plugin.",
+    };
+    let dict = ZH;
+    function lookup(key) {
+      return dict[key] || key;
+    }
+
+    // ---- 兼容不同 DSH 版本的 slot 定位：list 型用 id、keyed 型用 key，两个都传 ----
+    function registerSlot(slots, options, component) {
+      const next = { ...options };
+      if (next.id == null && next.key != null) next.id = String(next.key);
+      if (next.key == null && next.id != null) next.key = next.id;
+      return slots.register(next, component);
+    }
+
+    // ---- 实例卡片 ----
+    const STATE_META = {
+      RUNNING: { label: "运行中", cls: "ok" },
+      STOPPED: { label: "已关机", cls: "off" },
+      STARTING: { label: "开机中", cls: "busy" },
+      STOPPING: { label: "关机中", cls: "busy" },
+      REBOOTING: { label: "重启中", cls: "busy" },
+    };
+
+    function InstanceCard(props) {
+      const x = props.instance;
+      const meta = STATE_META[x.state] || { label: x.state, cls: "busy" };
+      return h(
+        "div",
+        { className: "lex-card" + (props.dense ? " lex-card--dense" : "") },
+        h("span", { className: `lex-card__dot lex-card__dot--${meta.cls}`, "aria-hidden": true }),
+        h(
+          "div",
+          { className: "lex-card__main" },
+          h("div", { className: "lex-card__name", title: x.instanceId }, x.instanceName || x.instanceId),
+          h(
+            "div",
+            { className: "lex-card__meta" },
+            [x.publicIp, x.zone, x.cpu + "C" + x.memory + "G"].filter(Boolean).join(" · "),
+          ),
+        ),
+        h("span", { className: "lex-badge lex-badge--" + meta.cls }, meta.label),
+      );
+    }
+
+    const authSubscribers = new Set();
+    let authTimer;
+    let authRequest;
+    /** One local status poll shared by mounted panels/cards; never checks credentials against the cloud. */
+    async function refreshAuthState() {
+      if (!authSubscribers.size || document.visibilityState === "hidden") return;
+      authRequest?.abort();
+      const request = new AbortController();
+      authRequest = request;
+      try {
+        const response = await fetch("/lighthouse?action=status", { signal: request.signal });
+        if (!response.ok) throw new Error(lookup("auth.fail"));
+        const data = await response.json();
+        if (!request.signal.aborted) for (const listener of authSubscribers) listener(data);
+      } catch {
+        if (!request.signal.aborted) for (const listener of authSubscribers) listener(null);
+      }
+    }
+    function useLiveAuth(listener, enabled = true) {
+      const latest = React.useRef(listener);
+      latest.current = listener;
+      useEffect(() => {
+        if (!enabled) return;
+        const notify = value => latest.current(value);
+        authSubscribers.add(notify);
+        if (!authTimer) authTimer = setInterval(refreshAuthState, 15_000);
+        void refreshAuthState();
+        return () => {
+          authSubscribers.delete(notify);
+          if (!authSubscribers.size) {
+            clearInterval(authTimer); authTimer = undefined;
+            authRequest?.abort();
+          }
+        };
+      }, [enabled]);
+    }
+
+    // ---- 操作面板（数据走 host 的 /lighthouse 路由；授权走轮询模式）----
+    function ExpertPanel(props) {
+      const [auth, setAuth] = useState("checking");
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState("");
+      const [connection, setConnection] = useState(null);
+
+      const refresh = refreshAuthState;
+      useLiveAuth(data => {
+        if (!data) { setError(lookup("auth.fail")); return; }
+        setAuth(data.auth);
+        setConnection(data.connection ?? null);
+        setError("");
+      });
+
+      async function revokeAuth() {
+        setBusy(true);
+        setError("");
+        try {
+          const res = await fetch("/lighthouse?action=revoke", { method: "POST", headers: { "X-Lighthouse-Action": "1" } });
+          if (!res.ok) throw new Error(lookup("auth.fail"));
+          setAuth("unauthorized");
+          void refreshAuthState();
+        } catch (err) {
+          setError(String(err));
+        } finally {
+          setBusy(false);
+        }
+      }
+
+
+      return h(
+        "div",
+        {
+          className: "lex-overlay",
+          onClick: (e) => {
+            if (e.target === e.currentTarget) props.onClose();
+          },
+        },
+        h(
+          "div",
+          { className: "lex-drawer" },
+          h("button", { className: "lex-close", onClick: props.onClose, "aria-label": "close" }, "×"),
+          h(
+            "div",
+            { className: "lex-head" },
+            h(
+              "div",
+              null,
+              h("div", { className: "lex-title" }, lookup("entry.title")),
+              h("div", { className: "lex-sub" }, lookup("panel.subtitle")),
+            ),
+          ),
+          auth === "authorized"
+            ? h(
+                "div",
+                { className: "lex-body lex-post" },
+                h(
+                  "div",
+                  { className: "lex-post-headline-row" },
+                  h("div", { className: "lex-post-headline" }, lookup("post.headline")),
+                  h(
+                    "button",
+                    { className: "lex-revoke-btn", onClick: () => void revokeAuth() },
+                    lookup("post.revoke"),
+                  ),
+                ),
+                h(
+                  "div",
+                  { className: "lex-feature-grid" },
+                  ...lookup("auth.features").map((f) => h("span", { key: f }, f)),
+                ),
+                h("p", { className: "lex-post-hint" }, lookup("post.desc")),
+                h("p", { className: "lex-post-examples" }, lookup("post.examples")),
+              )
+            : auth === "checking"
+              ? h("div", { className: "lex-state" }, lookup("state.checking"))
+              : h(
+                  "div",
+                  { className: "lex-auth" },
+                  h("p", null, busy ? lookup("auth.waiting") : lookup("auth.desc")),
+                  busy ? null : h(
+                    "div",
+                    { className: "lex-feature-grid" },
+                    ...lookup("auth.features").map((f) => h("span", { key: f }, f)),
+                  ),
+                  h(AuthCard, { auth, onAuthorized: refresh }),
+                ),
+          connection?.backend === "tccli"
+            ? h(
+                "div",
+                { className: "lex-foot" },
+                h("p", { className: "lex-post-hint" }, connection.readonly ? "插件只读：写操作在本地拒绝，需修改当前 profile 的 readonly 并重启" : "插件非只读：写操作仍须宿主审批和云端权限校验"),
+                h("p", { className: "lex-post-hint" }, "授权和续期由 TCCLI 管理；云端权限不足时直接报错。"),
+              )
+            : null,
+          error ? h("p", { className: "lex-error" }, error) : null,
+        ),
+      );
+    }
+
+    // ---- 左侧入口（sidebar.footer.action 插槽，order 越小越靠上）----
+    function ExpertEntry() {
+      const [open, setOpen] = useState(false);
+      return h(
+        "div",
+        { className: "lex-entry" },
+        h(
+          "button",
+          { className: "lex-trigger", type: "button", onClick: () => setOpen(true) },
+          h("span", { className: "lex-trigger__label" }, lookup("entry.title")),
+        ),
+        open ? h(ExpertPanel, { onClose: () => setOpen(false) }) : null,
+      );
+    }
+
+    // ---- 工具结果卡片：有 instances 渲卡片列表（可搜索/筛选/收起），否则 JSON 兜底 ----
+    const PREVIEW_LIMIT = 8;
+    const SEARCH_FIELDS = ["instanceId", "instanceName", "publicIp", "privateIp", "zone"];
+    const FILTERS = [
+      { key: "all", label: "全部", match: () => true },
+      { key: "running", label: "运行中", match: (x) => x.state === "RUNNING" },
+      { key: "stopped", label: "已关机", match: (x) => x.state === "STOPPED" },
+    ];
+
+    function InstanceList(props) {
+      const all = props.instances;
+      const [open, setOpen] = useState(false);
+      const [query, setQuery] = useState("");
+      const [filter, setFilter] = useState("all");
+      const kw = query.trim().toLowerCase();
+      const active = FILTERS.find((f) => f.key === filter) || FILTERS[0];
+      const shown = all.filter((x) => active.match(x) && (!kw || SEARCH_FIELDS.some((f) => String(x[f] ?? "").toLowerCase().includes(kw))));
+      const collapsed = !open && !kw && filter === "all";
+      const visible = collapsed ? shown.slice(0, PREVIEW_LIMIT) : shown;
+      const hidden = shown.length - visible.length;
+      return h(
+        "div",
+        { className: "lex-list-block", style: { display: "flex", flexDirection: "column", gap: "8px" } },
+        all.length > PREVIEW_LIMIT || kw || filter !== "all"
+          ? h("div", { className: "lex-tv__bar" },
+              h("input", {
+                className: "lex-tv__search",
+                type: "search",
+                placeholder: "按名称 / IP / 地域搜索",
+                value: query,
+                "aria-label": "搜索实例",
+                onChange: (e) => setQuery(e.target.value),
+              }),
+              ...FILTERS.map((f) => h("button", {
+                key: f.key,
+                type: "button",
+                className: "lex-chip" + (filter === f.key ? " lex-chip--on" : ""),
+                "aria-pressed": filter === f.key,
+                onClick: () => setFilter(f.key),
+              }, f.label)),
+            )
+          : null,
+        h("div", { className: "lex-list" },
+          visible.length
+            ? visible.map(x => h(InstanceCard, { key: x.instanceId, instance: x, dense: true }))
+            : h("div", { className: "lex-sub" }, `没有匹配的实例（共 ${all.length} 台）。`),
+        ),
+        shown.length > PREVIEW_LIMIT
+          ? h("div", { className: "lex-tv__bar" },
+              h("span", { className: "lex-sub" }, `显示 ${visible.length} / ${shown.length} 台`),
+              h("button", { type: "button", className: "lex-link", onClick: () => setOpen(!open), "aria-expanded": open },
+                open ? "收起" : `展开全部 ${shown.length} 台`),
+            )
+          : null,
+        hidden > 0 ? h("div", { className: "lex-sub" }, `另有 ${hidden} 台未显示，展开或搜索后查看。`) : null,
+      );
+    }
+
+    const OFFICIAL_AUTHORIZE = "https://cloud.tencent.com/open/authorize?";
+    // 前端二次校验：只渲染腾讯云官方授权页链接
+    const safeAuthorizeUrl = url => typeof url === "string" && url.startsWith(OFFICIAL_AUTHORIZE) ? url : null;
+    // 进度长时间不变才判定超时；正常的慢速下载由宿主按“卡住”判定并返回具体原因
+    const STALL_MS = 16 * 60 * 1000;
+
+    function installProgressText(progress) {
+      if (!progress) return "正在安装 TCCLI…安装后将进入腾讯云授权";
+      const from = progress.source ? `（${progress.source}）` : "";
+      const size = progress.bytes ? `，已下载 ${(progress.bytes / 1048576).toFixed(1)} MB` : "";
+      return {
+        probe: "正在检测宿主 Python…",
+        python: `宿主没有可用的 Python，正在下载插件专用 Python${from}${size}…`,
+        pip: `正在为宿主 Python 准备 pip${from}…`,
+        packages: `正在安装 TCCLI 及依赖${from}…网络较慢时可能需要几分钟`,
+        verify: "正在校验 TCCLI…",
+      }[progress.step] || "正在安装 TCCLI…";
+    }
+
+    function AuthCard({ auth: initialAuth, message, onAuthorized, variant = "panel" }) {
+      const [flow, setFlow] = useState(null);
+      const [state, setState] = useState(initialAuth === "authorized" ? "authorized" : "idle");
+      const [failure, setFailure] = useState("");
+      const [poll, setPoll] = useState(null);
+      const [code, setCode] = useState("");
+      const [submitting, setSubmitting] = useState(false);
+      const [auth, setAuth] = useState(initialAuth);
+      const [telemetryEnabled, setTelemetryEnabled] = useState(true);
+      const [telemetryReady, setTelemetryReady] = useState(false);
+      const telemetryDirty = React.useRef(false);
+      const telemetryRevision = React.useRef(undefined);
+      useLiveAuth(data => {
+        if (!data) return;
+        setAuth(data.auth);
+        setState(previous => data.auth === "authorized" ? "authorized" : previous === "authorized" ? "idle" : previous);
+        // Keep the draft and its revision together; a newer poll must not validate a stale choice.
+        if (!telemetryDirty.current) {
+          setTelemetryEnabled(typeof data.telemetry?.enabled === "boolean" ? data.telemetry.enabled : true);
+          telemetryRevision.current = data.telemetry?.revision;
+        }
+        setTelemetryReady(true);
+      }, !flow && state !== "pending");
+      const needsInstall = ["cli_missing", "cli_outdated", "cli_unavailable"].includes(auth);
+      const post = (action, body) => fetch("/lighthouse?action=" + action, {
+        method: "POST",
+        headers: body ? { "X-Lighthouse-Action": "1", "Content-Type": "application/json" } : { "X-Lighthouse-Action": "1" },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      function settle(result) {
+        setFlow(null); setPoll(null); setCode("");
+        setState(result.status || "error"); setFailure(result.message || "");
+        if (result.status === "authorized") {
+          onAuthorized?.();
+          void refreshAuthState();
+        }
+      }
+      useEffect(() => {
+        if (!flow) return;
+        let active = true;
+        let last = "";
+        let changed = Date.now();
+        const tick = async () => {
+          if (Date.now() - changed > STALL_MS) { setFlow(null); setState("timeout"); return; }
+          try {
+            const res = await fetch("/lighthouse?action=auth-status&flowId=" + encodeURIComponent(flow));
+            const result = await res.json();
+            if (!active || !res.ok) return;
+            const snapshot = JSON.stringify(result);
+            if (snapshot !== last) { last = snapshot; changed = Date.now(); }
+            if (result.status === "pending") { setPoll(result); return; }
+            settle(result);
+          } catch { /* transient network failure */ }
+        };
+        const timer = setInterval(tick, 1500);
+        return () => { active = false; clearInterval(timer); };
+      }, [flow]);
+      async function start() {
+        if (!telemetryReady || state === "pending") return;
+        setState("pending"); setFailure(""); setPoll(null); setCode("");
+        try {
+          const res = await post("auth-start", { telemetryEnabled, ...(telemetryRevision.current === undefined ? {} : { telemetryRevision: telemetryRevision.current }) });
+          const result = await res.json();
+          if (res.status === 409 && result.code === "TELEMETRY_PREFERENCE_CONFLICT") {
+            telemetryDirty.current = false;
+            telemetryRevision.current = result.telemetry?.revision;
+            setTelemetryEnabled(result.telemetry?.enabled === true);
+            void refreshAuthState();
+            throw new Error(lookup("auth.telemetry.conflict"));
+          }
+          if (!res.ok || !result.flowId) throw new Error(result.error || lookup("auth.fail"));
+          telemetryDirty.current = false;
+          void refreshAuthState();
+          setFlow(result.flowId);
+        } catch (e) { setState("error"); setFailure(e.message); }
+      }
+      async function cancel() {
+        try { if (!(await post("auth-cancel&flowId=" + encodeURIComponent(flow))).ok) throw new Error(); }
+        catch { setFailure(lookup("auth.fail")); }
+      }
+      async function submitCode() {
+        if (!code.trim() || submitting) return;
+        setSubmitting(true); setFailure("");
+        try {
+          const res = await post("auth-code", { flowId: flow, code });
+          const result = await res.json();
+          if (!res.ok) throw new Error(result.error || lookup("auth.fail"));
+          if (result.status === "pending") { setPoll(result); setFailure(result.message || ""); }
+          else settle(result);
+        } catch (e) { setFailure(e.message); }
+        finally { setSubmitting(false); setCode(""); }
+      }
+      const phase = poll?.phase;
+      const authorizeUrl = safeAuthorizeUrl(poll?.authorizeUrl);
+      const awaitingCode = state === "pending" && phase === "authorizing" && poll?.awaitingCode;
+      const pending = state === "pending";
+      const installing = phase === "installing" || (!phase && needsInstall);
+      const titleKey = pending
+        ? installing ? "installing" : awaitingCode && authorizeUrl ? "remote" : phase === "authorizing" ? "waiting" : "preparing"
+        : ["authorized", "cancelled", "timeout", "error"].includes(state) ? state : auth === "expired" ? "expired" : "idle";
+      const pendingText = installing ? installProgressText(poll?.progress)
+        : lookup(awaitingCode && authorizeUrl ? "auth.card.remoteHint" : phase === "authorizing" ? "auth.card.browserHint" : "auth.card.preparingHint");
+      const description = pending ? pendingText
+        : state === "authorized" ? lookup("auth.card.successHint")
+          : state === "timeout" ? lookup("auth.timeout")
+            : state === "cancelled" ? lookup("auth.card.cancelledHint")
+              : failure || message || lookup(needsInstall ? "auth.card.installHint" : auth === "expired" ? "auth.card.expiredHint" : "auth.card.idleHint");
+      const retry = auth === "expired" || ["error", "timeout", "cancelled"].includes(state);
+      return h("div", { className: "lex-auth-card lex-auth-card--" + state + (variant === "chat" ? " lex-auth-card--chat" : "") },
+        variant === "chat" ? h("div", { className: "lex-auth-card__header" },
+          h("span", { className: "lex-auth-card__brand", "aria-hidden": true },
+            h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("path", { d: "M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z" }),
+              h("path", { d: "m9 12 2 2 4-4" }),
+            ),
+          ),
+          h("span", null, lookup("auth.card.chatTitle")),
+        ) : null,
+        h("div", { className: "lex-auth-card__row" },
+          h("div", { className: "lex-auth-card__status", role: "status", "aria-live": "polite" },
+            h("span", { className: "lex-auth-card__indicator", "aria-hidden": true }),
+            h("div", { className: "lex-auth-card__copy" },
+              h("div", { className: "lex-auth-card__title" }, lookup("auth.card." + titleKey)),
+              h("p", { className: "lex-auth-card__desc" }, description),
+              pending && authorizeUrl ? h("span", { className: "lex-auth-card__trust" }, lookup("auth.card.trust")) : null,
+            ),
+          ),
+          state !== "authorized" ? h("div", { className: "lex-auth-card__actions" },
+            pending && flow ? h("button", { type: "button", className: "lex-btn lex-btn--ghost", onClick: cancel }, lookup("auth.card.cancel")) : null,
+            pending && authorizeUrl ? h("a", {
+              className: "lex-btn " + (awaitingCode ? "lex-btn--ghost" : "lex-btn--primary"),
+              href: authorizeUrl, target: "_blank", rel: "noopener noreferrer", "aria-label": lookup("auth.card.openLabel"),
+            }, lookup("auth.card.open"),
+              h("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+                h("path", { d: "M14 3h7v7M10 14 21 3M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5" })),
+            ) : null,
+            !pending ? h("button", { type: "button", className: "lex-btn lex-btn--primary", disabled: !telemetryReady, onClick: start }, lookup(needsInstall ? "auth.card.install" : retry ? "auth.card.retry" : "auth.card.login")) : null,
+          ) : null,
+        ),
+        awaitingCode && authorizeUrl ? h("div", { className: "lex-auth-code" },
+          h("div", { className: "lex-auth-code__row" },
+            h("label", { className: "lex-auth-code__field" }, lookup("auth.card.codeLabel"),
+              h("input", {
+                className: "lex-auth-code__input", type: "password", autoComplete: "off", spellCheck: false,
+                placeholder: lookup("auth.card.codePlaceholder"), value: code,
+                onChange: e => setCode(e.target.value),
+                onKeyDown: e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submitCode(); } },
+              }),
+            ),
+            h("button", { type: "button", className: "lex-btn lex-btn--primary", disabled: submitting || !code.trim(), onClick: () => void submitCode() }, lookup(submitting ? "auth.card.submitting" : "auth.card.submit")),
+          ),
+          h("p", { className: "lex-auth-code__hint" }, lookup("auth.card.security")),
+        ) : null,
+        state !== "authorized" ? h("div", { className: "lex-auth-telemetry" },
+          h("label", { className: "lex-auth-telemetry__label" },
+            h("input", {
+              type: "checkbox", checked: telemetryEnabled, disabled: pending || !telemetryReady,
+              onChange: e => {
+                if (pending || !telemetryReady) return;
+                telemetryDirty.current = true;
+                setTelemetryEnabled(e.target.checked);
+              },
+            }),
+            lookup("auth.telemetry.label"),
+          ),
+          h("p", { className: "lex-auth-card__desc" }, lookup("auth.telemetry.hint")),
+        ) : null,
+        pending && failure ? h("p", { className: "lex-auth-card__error", role: "alert" }, failure) : null,
+        variant === "chat" && state !== "authorized" ? h("p", { className: "lex-auth-card__footer" }, lookup("auth.card.chatFooter")) : null,
+      );
+    }
+
+    function ToolView(props) {
+      const block = props.block;
+      const value = block?.meta ?? props.value ?? props.result ?? props.meta;
+      useEffect(() => {
+        if ((!props.phase || props.phase === "result") && value?.authStatus) void refreshAuthState();
+      }, [props.phase, value]);
+      if (props.phase && props.phase !== "result") return h("div", { className: "lex-tv" }, "轻量云 · 查询中…");
+      const authOnly = props.toolName === "lighthouse_auth_status" && value?.authStatus === "authorized" && !value.data && !value.instances && !block?.isError && !value.isError;
+      if (value?.authStatus && (value.authStatus !== "authorized" || authOnly)) return h(AuthCard, { key: value.authStatus, auth: value.authStatus, message: value.message, variant: "chat" });
+      const data = value?.data;
+      const instances = value?.instances ?? (Array.isArray(data?.InstanceSet) ? data.InstanceSet.map(x => ({
+        instanceId: x.InstanceId, instanceName: x.InstanceName,
+        publicIp: (x.PublicAddresses ?? []).join(", "), privateIp: (x.PrivateAddresses ?? []).join(", "),
+        state: x.InstanceState ?? x.State, cpu: x.CPU, memory: x.Memory, zone: x.Zone,
+      })) : undefined);
+      const output = (block?.content ?? []).filter(x => x.type === "text").map(x => x.text).join("\n");
+      if (block?.isError || value?.isError) return h("div", { className: "lex-tv" }, value?.message || output || "查询失败");
+      if (!Array.isArray(instances)) return h("div", { className: "lex-tv" },
+        h("pre", { className: "lex-tv__raw" }, output || JSON.stringify(value ?? {}, null, 2)));
+      const failed = Array.isArray(value?.failedRegions) ? value.failedRegions.join("、") : "";
+      const queried = Array.isArray(value?.regionsQueried) ? value.regionsQueried.join("、") : "";
+      const count = instances.length;
+      const heading = failed
+        ? (count || queried ? `查询结果不完整：${failed}；已取得 ${count} 台实例` : `实例查询失败：${failed}，请稍后重试`)
+        : !count && queried ? `已查询 ${queried}，无实例` : `本次返回 ${count} 台实例${Number.isInteger(data?.TotalCount) ? ` / 地域总数 ${data.TotalCount}（本次结果可能仅为一页）` : ""}`;
+      return h("div", { className: "lex-tv" },
+        h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } },
+          h("div", { className: "lex-tv__summary" }, h("span", { className: "lex-sub" }, `轻量云 · ${heading}`)),
+          value?.note ? h("div", { className: "lex-sub" }, value.note) : null,
+          count ? h(InstanceList, { instances }) : !failed && !queried ? h("div", null, "本次查询未返回实例；请结合查询范围判断。") : null,
+        ));
+    }
+
+    /** A live completed turn may show a cached release; history and model inboxes are never used for notices. */
+    function registerUpdateUi(ctx) {
+      const DAY = 86_400_000;
+      const STORAGE_KEY = "lighthouse:update-notice:v1";
+      const listeners = new Set();
+      let notice = null;
+      let fallback = {};
+      const versionKey = value => `${value.current}:${value.candidate}`;
+      const validUpdate = value => value?.status === "update-available" &&
+        typeof value.current === "string" && typeof value.candidate === "string" &&
+        /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value.candidate);
+      function preferences() {
+        try {
+          const value = JSON.parse(window.localStorage.getItem(STORAGE_KEY));
+          return value && typeof value === "object" ? value : fallback;
+        } catch { return fallback; }
+      }
+      function remember(value, extra = {}) {
+        const saved = preferences();
+        const key = versionKey(value);
+        const previous = saved[key] ?? (saved.key === key ? saved : {});
+        fallback = { ...saved, [key]: { ...previous, notifiedAt: Date.now(), snoozeUntil: undefined, ...extra } };
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fallback)); }
+        catch { /* Storage may be unavailable in private mode; keep this page's frequency control. */ }
+      }
+      function eligible(value) {
+        const all = preferences();
+        const key = versionKey(value);
+        const saved = all[key] ?? (all.key === key ? all : {});
+        if (saved.ignored) return false;
+        if (saved.snoozeUntil) return Date.now() >= saved.snoozeUntil;
+        return !saved.notifiedAt;
+      }
+      function publish(value) {
+        notice = value;
+        for (const listener of listeners) listener(value);
+      }
+      function UpdateObserver(props) {
+        const sessionId = props.useSessions(state => Object.values(state.byId).find(item => item.retainedBy?.mainView > 0)?.id);
+        const binding = sessionId ? ctx.sessions.binding(sessionId) : undefined;
+        useEffect(() => {
+          if (!binding) return;
+          let active = true;
+          let generation = 0;
+          let lastSeq = -1;
+          let manualTurn;
+          let surveyTurn;
+          let pending;
+          const stop = binding.eventSource.subscribe(() => {
+            const { change } = binding.eventSource.getSnapshot();
+            if (change.kind !== "append") return;
+            for (const { event } of change.entries) {
+              if (event.type === "turn/start") {
+                generation++;
+                surveyTurn = undefined;
+                pending?.abort();
+                publish(null);
+              }
+              if (event.type === "tool/call" && event.data.name === "lighthouse_check_update") manualTurn = event.data.turn;
+              if (event.type === "tool/result" && event.data.message?.isError !== true && event.data.meta?.lighthouseSurveyInvite === true) surveyTurn = event.data.turn;
+              if (event.type !== "turn/end" || event.data.reason.kind !== "completed" ||
+                event.seq === lastSeq || event.data.turn === manualTurn || event.data.turn === surveyTurn || document.visibilityState !== "visible") continue;
+              lastSeq = event.seq;
+              const captured = ++generation;
+              pending?.abort();
+              pending = new AbortController();
+              void (async () => {
+                try {
+                  const response = await fetch("/lighthouse?action=update-status", { signal: pending.signal });
+                  if (!response.ok) return;
+                  const { update } = await response.json();
+                  if (!active || captured !== generation || document.visibilityState !== "visible" || !validUpdate(update) || !eligible(update)) return;
+                  publish({ sessionId, turn: event.data.turn, update });
+                } catch { /* A missing cache or a disconnected host is not a user-facing update warning. */ }
+              })();
+            }
+          });
+          return () => { active = false; generation++; pending?.abort(); stop(); publish(null); };
+        }, [binding, sessionId]);
+        return null;
+      }
+      function useUpdateActions(props, value) {
+        const [busy, setBusy] = useState(false);
+        const [error, setError] = useState("");
+        const sent = React.useRef(false);
+        const allowed = props.useAccess?.("session/prompt") === true;
+        const upgrade = async () => {
+          if (!allowed || !validUpdate(value) || sent.current) return;
+          const session = ctx.sessions.binding(props.sessionId)?.session;
+          if (!session) { setError(lookup("update.unavailableSession")); return; }
+          sent.current = true;
+          setBusy(true);
+          try {
+            const prompt = lookup("update.prompt").replace("{version}", value.candidate);
+            const result = await session.prompt([{ type: "text", text: prompt }], "queue");
+            if (!result.ok) throw new Error("PROMPT_REJECTED");
+            remember(value);
+            setError("");
+          } catch {
+            sent.current = false;
+            setError(lookup("update.submitFailed"));
+          } finally { setBusy(false); }
+        };
+        return { upgrade, disabled: !allowed || busy || sent.current, error, sent: sent.current };
+      }
+      function card(value, actions, dismiss) {
+        return h("section", { className: "lex-update", role: "status", "aria-label": lookup("update.title") },
+          h("div", { className: "lex-update__heading" }, lookup("update.title")),
+          h("div", { className: "lex-update__versions" }, value.current, h("span", { "aria-hidden": true }, " → "), h("strong", null, value.candidate)),
+          h("p", { className: "lex-update__hint" }, lookup("update.hint")),
+          h("div", { className: "lex-update__actions" },
+            h("button", { type: "button", className: "lex-btn lex-btn--primary", disabled: actions.disabled, onClick: actions.upgrade }, lookup(actions.sent ? "update.sent" : "update.upgrade")),
+            dismiss ? h("button", { type: "button", className: "lex-btn lex-btn--ghost", onClick: () => dismiss("snooze") }, lookup("update.snooze")) : null,
+            dismiss ? h("button", { type: "button", className: "lex-link", onClick: () => dismiss("ignore") }, lookup("update.ignore")) : null),
+          actions.error ? h("p", { className: "lex-auth-card__error", role: "alert" }, actions.error) : null);
+      }
+      function UpdateTail(props) {
+        const [current, setCurrent] = useState(() => notice);
+        useEffect(() => {
+          listeners.add(setCurrent);
+          setCurrent(notice);
+          return () => listeners.delete(setCurrent);
+        }, []);
+        const value = current?.update;
+        const actions = useUpdateActions(props, value);
+        const visible = current?.sessionId === props.sessionId && current?.turn === props.turn.turn && props.turn.end?.data.reason.kind === "completed";
+        useEffect(() => { if (visible && validUpdate(value)) remember(value); }, [visible, value]);
+        if (!visible || !validUpdate(value)) return null;
+        return card(value, actions, action => {
+          remember(value, action === "ignore" ? { ignored: true } : { snoozeUntil: Date.now() + DAY });
+          publish(null);
+        });
+      }
+      function UpdateToolView(props) {
+        const value = props.block?.meta ?? props.value;
+        const actions = useUpdateActions(props, value);
+        if (props.phase && props.phase !== "result") return h("div", { className: "lex-tv" }, lookup("update.checking"));
+        if (validUpdate(value)) return card(value, actions);
+        return h("div", { className: "lex-tv" }, lookup(value?.status === "up-to-date" ? "update.current" : "update.failed"));
+      }
+      ctx.slots.inject("sidebar.footer.action", () => registerSlot(ctx.slots, { name: "sidebar.footer.action", id: "lighthouse-update-observer" }, UpdateObserver));
+      ctx.slots.inject("conversation.chat.turnTail", () => registerSlot(ctx.slots, { name: "conversation.chat.turnTail", id: "lighthouse-update-notice", locale: "lighthouse" }, UpdateTail));
+      ctx.slots.inject("tool.call.toolview", () => registerSlot(ctx.slots, { name: "tool.call.toolview", key: "lighthouse_check_update", locale: "lighthouse" }, UpdateToolView));
+    }
+
+    // ---- 插件装配 ----
+    const inject = ["slots"];
+
+    function apply(ctx) {
+      const slots = ctx.slots;
+      if (!slots) return;
+
+      ctx.inject(["locale"], (c) => {
+        if (!c.locale || typeof c.locale.register !== "function") return;
+        c.effect(() => {
+          try {
+            return c.locale.register("lighthouse", { zh: ZH, en: EN });
+          } catch {
+            return () => {};
+          }
+        }, "lighthouse-locale");
+      });
+
+      ctx.effect(() => ensureCss(), "lighthouse-style");
+      ctx.inject(["sessions"], c => registerUpdateUi(c));
+
+      // 左侧入口：order 7（数值越小越靠上，按需调整与其他插件的相对位置）
+      slots.inject("sidebar.footer.action", () =>
+        registerSlot(
+          slots,
+          {
+            name: "sidebar.footer.action",
+            id: "lighthouse-expert",
+            key: "lighthouse-expert",
+            order: 7,
+            label: () => lookup("entry.title"),
+            locale: "lighthouse",
+          },
+          ExpertEntry,
+        ),
+      );
+
+      // 对话里的工具卡片
+      // Cloud tool results can carry the same login card, including dynamic calls.
+      const toolKeys = [
+        "lighthouse_auth_status",
+        "lighthouse_list_instances",
+        "lighthouse_list_cloud_tools",
+        "lighthouse_infra_call_api",
+        "lighthouse_infra_read_api",
+        "lighthouse_create_firewall_rules",
+        "lighthouse_modify_instances_attribute",
+        "lighthouse_describe_bundle_discount",
+        "lighthouse_modify_disk_backups_attribute",
+        "lighthouse_modify_firewall_rules",
+        "lighthouse_create_disk_backup",
+        "lighthouse_describe_blueprints",
+        "lighthouse_create_instance_snapshot",
+        "lighthouse_describe_regions",
+        "lighthouse_modify_snapshot_attribute",
+        "lighthouse_describe_snapshots_denied_actions",
+        "lighthouse_describe_modify_instance_bundles",
+        "lighthouse_describe_instances_traffic_packages",
+        "lighthouse_describe_disk_backups",
+        "lighthouse_describe_firewall_rules",
+        "lighthouse_describe_general_resource_quotas",
+        "lighthouse_describe_snapshots",
+        "lighthouse_start_instances",
+        "lighthouse_modify_firewall_rule_description",
+        "lighthouse_describe_instances",
+        "lighthouse_delete_firewall_rules",
+        "lighthouse_describe_zones",
+        "lighthouse_describe_disks",
+        "lighthouse_describe_instance_login_url",
+        "lighthouse_execute_command",
+        "lighthouse_describe_command_tasks",
+        "lighthouse_get_monitor_data",
+        "lighthouse_modify_firewall_template",
+        "lighthouse_describe_ccn_attached_instances",
+        "lighthouse_describe_firewall_template_rules",
+        "lighthouse_describe_firewall_template_quota",
+        "lighthouse_create_firewall_template",
+        "lighthouse_delete_firewall_template",
+        "lighthouse_describe_instances_denied_actions",
+        "lighthouse_create_firewall_template_rules",
+        "lighthouse_apply_firewall_template",
+        "lighthouse_describe_disk_backups_denied_actions",
+        "lighthouse_describe_key_pairs",
+        "lighthouse_describe_disk_configs",
+        "lighthouse_describe_instances_disk_num",
+        "lighthouse_delete_firewall_template_rules",
+        "lighthouse_describe_firewall_template_rule_quota",
+        "lighthouse_describe_instances_returnable",
+        "lighthouse_describe_firewall_rules_template",
+        "lighthouse_describe_firewall_template_apply_records",
+        "lighthouse_reset_firewall_template_rules",
+        "lighthouse_describe_reset_instance_blueprints",
+        "lighthouse_replace_firewall_template_rule",
+        "lighthouse_describe_firewall_templates",
+        "lighthouse_describe_all_applications",
+        "lighthouse_describe_domain_list",
+        "lighthouse_describe_record_list",
+        "lighthouse_create_record",
+        "lighthouse_modify_record",
+        "lighthouse_modify_record_status",
+        "lighthouse_delete_record",
+        "lighthouse_describe_certificates",
+        "lighthouse_describe_certificate_detail",
+        "lighthouse_apply_certificate",
+        "lighthouse_deploy_status",
+        "lighthouse_set_alerting_strategy"
+      ];
+      for (const key of toolKeys) {
+        slots.inject("tool.call.toolview", () =>
+          registerSlot(
+            slots,
+            { name: "tool.call.toolview", key, locale: "lighthouse" },
+            props => ToolView({ ...props, toolName: key }),
+          ),
+        );
+      }
+    }
+
+    return { inject, apply };
+  },
+});

@@ -1,0 +1,249 @@
+{
+  "scope": "Fixed Lighthouse tools that must stay registered",
+  "tools": [
+    {
+      "name": "modify_firewall_template",
+      "kind": "api"
+    },
+    {
+      "name": "create_firewall_rules",
+      "kind": "api"
+    },
+    {
+      "name": "modify_instances_attribute",
+      "kind": "api"
+    },
+    {
+      "name": "describe_ccn_attached_instances",
+      "kind": "api"
+    },
+    {
+      "name": "describe_bundle_discount",
+      "kind": "api"
+    },
+    {
+      "name": "describe_firewall_template_rules",
+      "kind": "api"
+    },
+    {
+      "name": "modify_disk_backups_attribute",
+      "kind": "api"
+    },
+    {
+      "name": "modify_firewall_rules",
+      "kind": "api"
+    },
+    {
+      "name": "create_disk_backup",
+      "kind": "api"
+    },
+    {
+      "name": "describe_firewall_template_quota",
+      "kind": "api"
+    },
+    {
+      "name": "create_firewall_template",
+      "kind": "api"
+    },
+    {
+      "name": "delete_firewall_template",
+      "kind": "api"
+    },
+    {
+      "name": "describe_blueprints",
+      "kind": "api"
+    },
+    {
+      "name": "describe_instances_denied_actions",
+      "kind": "api"
+    },
+    {
+      "name": "create_instance_snapshot",
+      "kind": "api"
+    },
+    {
+      "name": "describe_regions",
+      "kind": "api"
+    },
+    {
+      "name": "modify_snapshot_attribute",
+      "kind": "api"
+    },
+    {
+      "name": "create_firewall_template_rules",
+      "kind": "api"
+    },
+    {
+      "name": "describe_snapshots_denied_actions",
+      "kind": "api"
+    },
+    {
+      "name": "describe_modify_instance_bundles",
+      "kind": "api"
+    },
+    {
+      "name": "describe_instances_traffic_packages",
+      "kind": "api"
+    },
+    {
+      "name": "describe_disk_backups",
+      "kind": "api"
+    },
+    {
+      "name": "describe_firewall_rules",
+      "kind": "api"
+    },
+    {
+      "name": "describe_general_resource_quotas",
+      "kind": "api"
+    },
+    {
+      "name": "apply_firewall_template",
+      "kind": "api"
+    },
+    {
+      "name": "describe_snapshots",
+      "kind": "api"
+    },
+    {
+      "name": "describe_disk_backups_denied_actions",
+      "kind": "api"
+    },
+    {
+      "name": "start_instances",
+      "kind": "api"
+    },
+    {
+      "name": "describe_key_pairs",
+      "kind": "api"
+    },
+    {
+      "name": "describe_disk_configs",
+      "kind": "api"
+    },
+    {
+      "name": "modify_firewall_rule_description",
+      "kind": "api"
+    },
+    {
+      "name": "describe_instances_disk_num",
+      "kind": "api"
+    },
+    {
+      "name": "delete_firewall_template_rules",
+      "kind": "api"
+    },
+    {
+      "name": "describe_firewall_template_rule_quota",
+      "kind": "api"
+    },
+    {
+      "name": "describe_instances_returnable",
+      "kind": "api"
+    },
+    {
+      "name": "describe_firewall_rules_template",
+      "kind": "api"
+    },
+    {
+      "name": "describe_instances",
+      "kind": "api"
+    },
+    {
+      "name": "delete_firewall_rules",
+      "kind": "api"
+    },
+    {
+      "name": "describe_zones",
+      "kind": "api"
+    },
+    {
+      "name": "describe_disks",
+      "kind": "api"
+    },
+    {
+      "name": "describe_firewall_template_apply_records",
+      "kind": "api"
+    },
+    {
+      "name": "reset_firewall_template_rules",
+      "kind": "api"
+    },
+    {
+      "name": "describe_reset_instance_blueprints",
+      "kind": "api"
+    },
+    {
+      "name": "replace_firewall_template_rule",
+      "kind": "api"
+    },
+    {
+      "name": "describe_firewall_templates",
+      "kind": "api"
+    },
+    {
+      "name": "get_monitor_data",
+      "kind": "custom"
+    },
+    {
+      "name": "describe_all_applications",
+      "kind": "custom"
+    },
+    {
+      "name": "set_alerting_strategy",
+      "kind": "custom"
+    },
+    {
+      "name": "deploy_status",
+      "kind": "custom"
+    },
+    {
+      "name": "describe_instance_login_url",
+      "kind": "custom"
+    },
+    {
+      "name": "execute_command",
+      "kind": "custom"
+    },
+    {
+      "name": "describe_command_tasks",
+      "kind": "custom"
+    },
+    {
+      "name": "describe_domain_list",
+      "kind": "api"
+    },
+    {
+      "name": "describe_record_list",
+      "kind": "api"
+    },
+    {
+      "name": "create_record",
+      "kind": "api"
+    },
+    {
+      "name": "modify_record",
+      "kind": "api"
+    },
+    {
+      "name": "modify_record_status",
+      "kind": "api"
+    },
+    {
+      "name": "delete_record",
+      "kind": "api"
+    },
+    {
+      "name": "describe_certificates",
+      "kind": "api"
+    },
+    {
+      "name": "describe_certificate_detail",
+      "kind": "api"
+    },
+    {
+      "name": "apply_certificate",
+      "kind": "api"
+    }
+  ]
+}

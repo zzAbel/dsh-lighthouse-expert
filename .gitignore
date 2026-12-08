@@ -1,0 +1,11 @@
+# build output
+lib/
+node_modules/
+*.log
+*.tgz
+# test temp dirs (used when the system tmpdir is noexec)
+test/tccli-*/
+# Isolated local UI validation profiles may contain private authorization state.
+.codebuddy/local-validation/
+# Internal design notes are kept outside the published repository.
+docs/
