@@ -61,7 +61,7 @@ test('all six monitor metrics route through QCE/LIGHTHOUSE without extra lookups
   const value = await rt.call('get_monitor_data', { Region: 'ap-shanghai', InstanceId: 'lhins-test', Indicators: indicators, StartTime: '2026-11-23T00:00:00Z', EndTime: '2026-11-23T01:00:00Z' })
   const metrics = calls.filter(c => c.action === 'GetMonitorData')
   assert.equal(metrics.length, 6)
-  assert.ok(metrics.every(c => c.service === 'lighthouse' && c.version === '2020-03-24' && c.region === 'ap-shanghai'))
+  assert.ok(metrics.every(c => c.service === 'monitor' && c.version === '2018-07-24' && c.region === 'ap-shanghai'))
   assert.deepEqual(metrics.map(c => c.params.MetricName), ['CpuUsage', 'MemUsage', 'WanOuttraffic', 'WanIntraffic', 'CvmDiskUsage', 'OutBandUsage'])
   for (const request of metrics) {
     assert.equal(request.params.Namespace, 'QCE/LIGHTHOUSE')
@@ -90,10 +90,10 @@ test('monitoring maps supported metrics to fixed dimensions and returns raw poin
   const calls = []
   const rt = runtime(async request => { calls.push(request); return { DataPoints: [{ Timestamps: [1], Values: [10] }] } })
   const value = await rt.call('get_monitor_data', { Region: 'ap-guangzhou', InstanceId: 'lhins-test', Indicators: ['CPU利用率'] })
-  assert.equal(calls[0].service, 'lighthouse')
-  assert.equal(calls[0].version, '2020-03-24')
-  assert.equal(api.capabilities.find(c => c.name === 'get_monitor_data').service, 'lighthouse')
-  assert.equal(api.capabilities.find(c => c.name === 'get_monitor_data').version, '2020-03-24')
+  assert.equal(calls[0].service, 'monitor')
+  assert.equal(calls[0].version, '2018-07-24')
+  assert.equal(api.capabilities.find(c => c.name === 'get_monitor_data').service, 'monitor')
+  assert.equal(api.capabilities.find(c => c.name === 'get_monitor_data').version, '2018-07-24')
   assert.equal(calls[0].action, 'GetMonitorData')
   assert.equal(calls[0].params.MetricName, 'CpuUsage')
   assert.equal(calls[0].params.Namespace, 'QCE/LIGHTHOUSE')

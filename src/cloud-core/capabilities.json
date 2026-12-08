@@ -1205,8 +1205,8 @@
   {
     "name": "get_monitor_data",
     "description": "Query supported instance metrics as raw structured datapoints.",
-    "service": "lighthouse",
-    "version": "2020-03-24",
+    "service": "monitor",
+    "version": "2018-07-24",
     "action": "GetMonitorData",
     "risk": "read",
     "inputSchema": {
