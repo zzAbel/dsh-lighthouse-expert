@@ -32,7 +32,7 @@ const event = (meta, seq, turn = 3) => ({ type: 'tool/result', surfaceOp: 'appen
 function replay(def, events) {
   const groups = new Map()
   for (const e of events) {
-    const hit = def.match['tool/result'](e)
+    const hit = def.match[e.type]?.(e)
     if (!hit) continue
     const m = { event: e, location: { kind: 'step', turn: e.data.turn, step: e.data.step } }
     const prev = groups.get(hit.id)
@@ -74,6 +74,20 @@ test('ten recorded pages and overlapping API results form one searchable invento
   assert.ok(view.some(n => n.type === 'input' && n.props.type === 'search'))
   assert.equal(tree(slots.get('lighthouse_list_instances')({ ...result(pages[0].data.meta), callId: 'call-1' })).some(n => n.props?.className === 'lex-list'), false)
   assert.match(words(tree(slots.get(nodes[1].kind)({ node: nodes[1] }))), /1 台/)
+})
+test('nested dispatch joins native inventory using its host turn, historical dispatch stays scoped to its root', () => {
+  const { definitions } = harness({ conversation: true })
+  const dispatch = (meta, seq) => ({ surfaceOp: 'append', type: 'tool/ptc-dispatch', seq, data: { rootCallId: 'root', subCallId: `root:ptc:${seq}`, name: 'lighthouse_list_instances', meta } })
+  const nested = dispatch({ ...curated([row(2)]), lighthouseTurn: 3 }, 2)
+  const [current, old] = replay(definitions.get('lighthouse-inventory-view'), [event(curated([row(1)]), 1), nested, dispatch(curated([row(3)]), 3), dispatch(curated([row(4)]), 4)])
+  assert.equal(current.data.rows.size, 2)
+  assert.equal(old.data.rows.size, 2)
+})
+test('complete regional retry clears failure but a single successful page does not', () => {
+  const def = harness({ conversation: true }).definitions.get('lighthouse-inventory-view')
+  const events = [event({ ...curated([]), regionsQueried: [], failedRegions: ['ap-seoul'] }, 1), event({ ...curated([row(2)]), detailPage: 1 }, 2)]
+  assert.equal(replay(def, events)[0].data.failed.size, 1)
+  assert.equal(replay(def, [...events, event({ ...curated([row(1)]), completeRegion: true }, 3)])[0].data.failed.size, 0)
 })
 test('row actions queue read-only queries for the exact session, region and instance only on click', async () => {
   const sent = []

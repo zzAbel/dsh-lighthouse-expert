@@ -52,7 +52,7 @@ export function createTccliBackend(config: PluginConfig, auth: ReturnType<typeof
         : detailPage === undefined ? 'Other regions have not been queried.'
           : 'Paged results follow the cloud order at request time; re-query before acting if the set may have changed.'
       return { markdown: '', totalCount, instances: [...new Map(instances.map(row => [row.instanceId, row])).values()],
-        regionsQueried, failedRegions: failed, failureCode, note: `${scoped} ${caveat}` }
+        completeRegion: detailPage === undefined && !failed.length, regionsQueried, failedRegions: failed, failureCode, note: `${scoped} ${caveat}` }
     },
   }
 }

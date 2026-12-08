@@ -24,6 +24,7 @@ function redact(value: any, depth = 0): any {
 }
 export function registerDynamicInfra(ctx: Context, options: {
   authStatus?: () => Promise<AuthStatus>; region: string; readonly: boolean; timeoutMs: number
+  captureTurn?: (exec: import('@deepseek-ai/dsh-tools').ToolExecution) => { lighthouseTurn?: number }
   index?: ApiIndex; transport: Transport
 }) {
   const index = options.index ?? new ApiIndex()
@@ -73,6 +74,7 @@ export function registerDynamicInfra(ctx: Context, options: {
       async execute(input, exec): Promise<any> {
         // Snapshot the effective call so post-approval changes cannot alter the transmitted operation.
         const args = JSON.parse(JSON.stringify(parse(input))) as Call
+        const viewScope = args.service === 'lighthouse' && args.action === 'DescribeInstances' ? options.captureTurn?.(exec) : undefined
         const def = await index.validate(args, args.params)
         if (name === INFRA_READ && def.risk !== 'read') throw new Error('API_REQUIRES_APPROVAL')
         if (name === INFRA_CALL) {
@@ -86,7 +88,7 @@ export function registerDynamicInfra(ctx: Context, options: {
         signal.throwIfAborted()
         try {
           const data = await options.transport({ ...args, region: args.region!, signal, timeoutMs: options.timeoutMs })
-          return { data: redact(data), service: args.service, version: args.version, action: args.action, region: args.region, note: 'Submission success does not prove completion of an asynchronous operation. Query status before claiming completion; never resubmit uncertain writes.' }
+          return { ...viewScope, data: redact(data), service: args.service, version: args.version, action: args.action, region: args.region, note: 'Submission success does not prove completion of an asynchronous operation. Query status before claiming completion; never resubmit uncertain writes.' }
         } catch (error) {
           if (isCredentialRejection(error) && options.authStatus) {
             const current = await options.authStatus()

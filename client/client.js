@@ -761,24 +761,24 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
     function registerResultNode(ctx, { kind, accepts, identity, reduce, render }) {
       if (!ctx.uiConversation?.events?.register) return;
       ctx.slots.inject('conversation.chat.node', () => {
-        registerSlot(ctx.slots, { name: 'conversation.chat.node', key: kind }, render);
-        ctx.effect(() => {
-          const dispose = ctx.uiConversation.events.register({ kind, target: 'chat',
-            match: { 'tool/result': e => {
-              const d = e.data;
-              if (e.surfaceOp !== 'append' || d?.isError || d?.message?.isError || d?.meta?.isError ||
-                (d?.meta?.authStatus && d.meta.authStatus !== 'authorized') || !accepts(d?.meta)) return null;
-              const id = identity(d);
-              return id == null ? null : { id: String(id), role: 'start' };
-            } },
-            start: (_c, m) => reduce(undefined, m.event.data.meta),
-            update: (c, m) => reduce(c.state, m.event.data.meta),
-            buildViewNode: c => !c.start || !c.state ? null : { key: c.key, id: c.id, kind, target: 'chat',
-              anchorSeq: c.start.event.seq, location: c.start.location, groupTree: 'turn', visibility: 'visible', data: c.state },
-          });
-          bodyCards.add(kind);
-          return () => { bodyCards.delete(kind); dispose(); };
-        }, kind);
+        const match = e => {
+          const d = e.data;
+          if (e.surfaceOp !== 'append' || d?.isError || d?.message?.isError || d?.meta?.isError ||
+            (e.type === 'tool/ptc-dispatch' && !d.name?.startsWith('lighthouse_')) ||
+            (d?.meta?.authStatus && d.meta.authStatus !== 'authorized') || !accepts(d?.meta)) return null;
+          const id = identity(d);
+          return id == null ? null : { id: String(id), role: 'start' };
+        };
+        const removeView = registerSlot(ctx.slots, { name: 'conversation.chat.node', key: kind }, render);
+        const dispose = ctx.uiConversation.events.register({ kind, target: 'chat',
+          match: { 'tool/result': match, 'tool/ptc-dispatch': match },
+          start: (_c, m) => reduce(undefined, m.event.data.meta),
+          update: (c, m) => reduce(c.state, m.event.data.meta),
+          buildViewNode: c => !c.start || !c.state ? null : { key: c.key, id: c.id, kind, target: 'chat',
+            anchorSeq: c.start.event.seq, location: c.start.location, groupTree: 'turn', visibility: 'visible', data: c.state },
+        });
+        bodyCards.add(kind);
+        return () => { bodyCards.delete(kind); dispose(); removeView(); };
       });
     }
     function acceptsInventory(meta) {
@@ -799,7 +799,10 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const rows = new Map(prev?.rows), failed = new Set(prev?.failed), scopes = new Set(prev?.scopes);
       for (const x of instanceRows(meta)) rows.set(`${x.region}/${x.instanceId}`, x);
       for (const r of meta.failedRegions ?? []) failed.add(r);
-      for (const r of meta.regionsQueried ?? []) scopes.add(r);
+      for (const r of meta.regionsQueried ?? []) {
+        scopes.add(r);
+        if (meta.completeRegion === true) failed.delete(r);
+      }
       if (meta.region) scopes.add(meta.region);
       const total = meta.totalCount ?? meta.data?.TotalCount;
       return { rows, failed, scopes, nonemptyScope: prev?.nonemptyScope || total > 0 };
@@ -826,10 +829,10 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
     }
     function registerBusinessCards(ctx) {
       registerResultNode(ctx, { kind: 'lighthouse-inventory-view', accepts: acceptsInventory,
-        identity: d => Number.isSafeInteger(d.turn) ? d.turn : null, reduce: mergeInventory,
+        identity: d => Number.isSafeInteger(d.turn) ? d.turn : Number.isSafeInteger(d.meta?.lighthouseTurn) ? d.meta.lighthouseTurn : d.rootCallId ? `root:${d.rootCallId}` : null, reduce: mergeInventory,
         render: props => h(InventoryCard, { ...props, sessions: ctx.sessions }) });
       registerResultNode(ctx, { kind: 'lighthouse-monitor-view', accepts: monitorSnapshot,
-        identity: d => d.message?.source?.callId, reduce: (_state, meta) => monitorSnapshot(meta),
+        identity: d => d.message?.source?.callId ?? d.subCallId, reduce: (_state, meta) => monitorSnapshot(meta),
         render: ({ node }) => h(MonitorCard, { snapshot: node.data }) });
     }
 

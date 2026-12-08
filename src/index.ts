@@ -90,7 +90,14 @@ export function apply(ctx: Context, config: Config): void {
   const auth = createTccli({ home: join(home, 'tccli-home'), observe: observation.observe, captureTelemetryEpoch: telemetry.captureEpoch })
   ctx.effect(() => () => auth.stop(), 'lighthouse-tccli')
   const api: LighthouseApi = createTccliBackend(config, auth, config.readonly)
-  registerDynamicInfra(ctx, { transport: auth.transport, region: config.region,
+  let agents: Context['agents'] | undefined
+  ctx.inject(['agents'], c => { agents = c.agents; return () => { agents = undefined } })
+  const captureTurn = (exec: Pick<import('@deepseek-ai/dsh-tools').ToolExecution, 'agent' | 'parent'>) => {
+    if (!exec?.parent || !exec.agent || !agents) return {}
+    const boundary = agents.turnBoundaryOf(exec.agent.session)
+    return boundary.openTurnStartSeq !== null && Number.isSafeInteger(boundary.lastTurn) ? { lighthouseTurn: boundary.lastTurn } : {}
+  }
+  registerDynamicInfra(ctx, { captureTurn, transport: auth.transport, region: config.region,
     readonly: config.readonly ?? false, timeoutMs: config.timeoutMs, authStatus: auth.getAuthStatus })
   const updates = registerUpdateCheck(ctx, { backgroundUpdateCheck: config.backgroundUpdateCheck })
   registerFeedbackSurvey(ctx, home)
@@ -100,7 +107,7 @@ export function apply(ctx: Context, config: Config): void {
     prompt.section({ name: 'tool:lighthouse-tccli', order: 220, text: 'TCCLI mode: use only registered lighthouse_* tools and their actual schemas. Do not use cloud CLIs or bash to bypass approval. Tool results are structured JSON; paginate using TotalCount, Offset and Limit, not Markdown row counts. lighthouse_list_instances covers only the configured or explicit region, not the whole account. Enumerate describe_regions before claiming account-wide coverage. Missing tools are unsupported; never invent a tool. Monitoring returns raw datapoints without unit conversion. After a command is submitted, follow InvocationId with describe_command_tasks instead of resubmitting. Before any cloud write call lighthouse_auth_status and stop if it is not authorized. For missing authorization use the conversation login card; the panel is optional. Never ask for tokens or keys. On remote hosts the card shows the official Tencent Cloud link and a code box; if the user pastes the verification code into the conversation instead, pass it unchanged to lighthouse_auth_submit_code and never repeat it. Never replay a write after signing in without new approval. Dynamic API tools use the same TCCLI profile and cover every Tencent Cloud product in the SDK index (e.g. ssl certificates, dnspod records), not only Lighthouse; when fixed tools lack a capability, search_apis then describe_api; risk=read queries run without approval, everything else needs approval. Cloud permission denial is final and is reported as-is. Use lighthouse_check_update when asked to check plugin updates; checking never installs.' })
   })
   /** 注册全部固定工具（幂等） */
-  const ensureCloudTools = ensureCloudToolsRegistered(ctx, api, config)
+  const ensureCloudTools = ensureCloudToolsRegistered(ctx, api, config, captureTurn)
   void ensureCloudTools()
 
   ctx.tools.register(defineTool({
@@ -174,7 +181,8 @@ export function apply(ctx: Context, config: Config): void {
     timeoutMs: config.timeoutMs,
     async execute(args, exec) {
       const page = typeof args.detailPage === 'number' && Number.isSafeInteger(args.detailPage) && args.detailPage >= 1 ? args.detailPage : undefined
-      return cloneJson(await withAuthorization(api.getAuthStatus, () => api.listInstances(String(args.region || ''), exec.signal, page)))
+      const scope = captureTurn(exec)
+      return cloneJson(await withAuthorization(api.getAuthStatus, async () => ({ ...await api.listInstances(String(args.region || ''), exec.signal, page), ...scope })))
     },
   }))
 
@@ -399,6 +407,7 @@ function ensureCloudToolsRegistered(
   ctx: Context,
   api: LighthouseApi,
   config: Config,
+  captureTurn: (exec: import('@deepseek-ai/dsh-tools').ToolExecution) => { lighthouseTurn?: number },
 ): () => Promise<void> {
   let registered = false
   return async () => {
@@ -435,10 +444,10 @@ function ensureCloudToolsRegistered(
         }),
         timeoutMs: config.timeoutMs + (isSensitive ? 15000 : 0),
         async execute(args, exec) {
+          const scope = t.name === 'describe_instances' ? { ...captureTurn(exec), region: (args as { Region?: string })?.Region || config.region } : {}
           return cloneJson(await withAuthorization(api.getAuthStatus, async () => {
             const markdown = await api.callCloudTool(t.name, (args ?? {}) as Record<string, unknown>, exec.signal)
-            const region = (args as { Region?: string } | undefined)?.Region || config.region
-            return { markdown, data: JSON.parse(markdown), tool: t.name, ...(t.name === 'describe_instances' ? { region } : {}) }
+            return { markdown, data: JSON.parse(markdown), tool: t.name, ...scope }
           }))
         },
       }))
