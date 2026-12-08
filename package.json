@@ -1,6 +1,6 @@
 {
   "name": "dsh-lighthouse-expert",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "🚀体验轻量云插件 — Tencent Cloud Lighthouse expert (connector + ops skills) for DeepSeek Harness",
   "type": "module",
   "main": "./lib/index.js",
