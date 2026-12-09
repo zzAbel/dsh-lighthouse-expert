@@ -47,7 +47,7 @@
 
 ```bash
 # 在 DeepSeek Harness 0.2.2-rc.3 环境中（Node >=24.9.0）
-dsh plugin --profile web add https://github.com/zzAbel/dsh-lighthouse-expert/releases/download/v0.6.2/dsh-lighthouse-expert-0.6.2.tgz
+dsh plugin --profile web add https://github.com/zzAbel/dsh-lighthouse-expert/releases/download/v0.6.3/dsh-lighthouse-expert-0.6.3.tgz
 dsh web   # 启动 WebUI，侧栏底部操作区出现「🚀体验轻量云插件」入口
 ```
 
