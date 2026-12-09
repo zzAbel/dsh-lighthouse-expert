@@ -45,10 +45,19 @@
 
 ## 安装
 
+已发布到 npm（包名 `dsh-lighthouse-expert`），推荐直接在 DSH WebUI 的插件安装框填入包名，或使用命令行：
+
 ```bash
 # 在 DeepSeek Harness 0.2.2-rc.3 环境中（Node >=24.9.0）
-dsh plugin --profile web add https://github.com/zzAbel/dsh-lighthouse-expert/releases/download/v0.6.3/dsh-lighthouse-expert-0.6.3.tgz
+dsh plugin --profile web add dsh-lighthouse-expert      # 不带版本号 = latest
+# 需要锁定版本时：dsh plugin --profile web add dsh-lighthouse-expert@0.6.3
 dsh web   # 启动 WebUI，侧栏底部操作区出现「🚀体验轻量云插件」入口
+```
+
+也可以继续用离线包（GitHub Release 上的 tgz）：
+
+```bash
+dsh plugin --profile web add https://github.com/zzAbel/dsh-lighthouse-expert/releases/download/v0.6.3/dsh-lighthouse-expert-0.6.3.tgz
 ```
 
 **首次使用**：在对话卡片或侧栏点击「安装并授权」。插件优先复用已有兼容版本；需要安装时从官方 PyPI 按哈希安装 TCCLI 3.1.208.1。若宿主没有可用的 Python 3.10–3.12 与 venv/pip，则自动从 Astral GitHub Releases 下载并校验私有 Python 3.12，放在插件专属目录。不需要单独安装 Skill、Python 或运行命令，不改系统 PATH。TCCLI 打开浏览器，用户本人完成 OAuth 后重新发起原操作。私有 Python 兜底面向 Linux/macOS 的 x64/arm64，需宿主可访问 GitHub Releases 和 PyPI，且有 curl、tar 和可执行的插件目录。远程 DSH 与浏览器分离时，不通过对话传递授权数据。
@@ -124,6 +133,20 @@ npx @deepseek-ai/dsh --profile dev web
 - 开发循环：`pnpm build --watch` 挂后台，改完重启 dsh web 即可
 - `dev-cordis.yml` 的 `name` 必须指向编译产物 `lib/index.js`（NodeNext 风格 import 在 Node 原生加载 `.ts` 时不会映射回 `.ts`，直接指 src 会 `ERR_MODULE_NOT_FOUND`）
 - TCCLI 在插件专属目录管理 OAuth profile，不使用用户默认 profile。可从侧栏登出；旧插件授权不迁移。
+
+## 发版
+
+`prepack` 会在发布时自动构建 `lib/`，不需要手动 `npm pack`：
+
+```bash
+npm version patch            # 或 minor / major，同步更新 package.json 与 git tag
+npm publish                  # publishConfig 已指向 https://registry.npmjs.org/
+git push --follow-tags
+# 插件内更新检测读取 GitHub Releases 的 latest 标签，补一个只有标签的 Release 即可（无需上传 tgz）
+gh release create v$(node -p "require('./package.json').version") --generate-notes
+```
+
+发布后，已安装的用户在面板填入 `dsh-lighthouse-expert` 即装最新版；DSH 也会通过 `dist-tags` 发现更高版本。
 
 ## host ↔ client 路由契约
 
