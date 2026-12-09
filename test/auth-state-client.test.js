@@ -86,6 +86,15 @@ function mountShowcase(h) {
   return h.mount(type, props)
 }
 
+test('sidebar entry and panel copy follow the active locale', t => {
+  const english = harness(t, { language: 'en-US' })
+  const enEntry = english.mount(english.slots.get('lighthouse-expert'))
+  assert.match(JSON.stringify(enEntry.render()), /Lighthouse Plugin/)
+  const chinese = harness(t, { language: 'zh-CN' })
+  const zhEntry = chinese.mount(chinese.slots.get('lighthouse-expert'))
+  assert.match(JSON.stringify(zhEntry.render()), /体验轻量云插件/)
+})
+
 test('installed detail loads the localized intro through fetch without checking authorization', async t => {
   const h = harness(t, { language: 'en-US' })
   const showcase = mountShowcase(h)

@@ -396,9 +396,16 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       "update.submitFailed": "The upgrade request was not delivered. Retry or request it in chat.",
       "update.prompt": "Recheck the installed Lighthouse plugin and latest official release first. This card recorded candidate {version}, which may be outdated; do not install a historical target directly. If a compatible newer release still exists, verify its official install asset and recoverable backup, then help me download and install it with host approval. Preserve authorization and approval settings, and confirm a host restart separately. If safe upgrading is unavailable, explain the blocker instead of uninstalling the current plugin.",
     };
-    let dict = ZH;
+    // The active locale arrives asynchronously from the host; read it on demand so
+    // sidebar labels and panel copy never freeze on the Chinese default.
+    let localeFace = null;
+    function activeLang() {
+      const active = localeFace?.getSnapshot?.()?.active ?? window.navigator?.language;
+      return /^en\b/i.test(active ?? '') ? 'en' : 'zh';
+    }
     function lookup(key) {
-      return dict[key] || key;
+      const dict = activeLang() === 'en' ? EN : ZH;
+      return dict[key] ?? ZH[key] ?? key;
     }
 
     // ---- 兼容不同 DSH 版本的 slot 定位：list 型用 id、keyed 型用 key，两个都传 ----
@@ -598,9 +605,15 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
     // ---- 左侧入口（sidebar.footer.action 插槽，order 越小越靠上）----
     function ExpertEntry() {
       const [open, setOpen] = useState(false);
+      const [lang, setLang] = useState(activeLang);
+      useEffect(() => {
+        const update = () => setLang(activeLang());
+        update();
+        return localeFace?.subscribe?.(update);
+      }, []);
       return h(
         "div",
-        { className: "lex-entry" },
+        { className: "lex-entry", "data-lang": lang },
         h(
           "button",
           { className: "lex-trigger", type: "button", onClick: () => setOpen(true) },
@@ -694,7 +707,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       return job;
     }
     function AuthCard({ auth: initialAuth, message, onAuthorized, variant = "panel", language }) {
-      const text = language === 'en' ? EN : language === 'zh' ? ZH : dict;
+      const text = language === 'en' ? EN : language === 'zh' ? ZH : activeLang() === 'en' ? EN : ZH;
       const lookup = key => text[key] ?? key;
       const [flow, setFlow] = useState(null);
       const [state, setState] = useState(initialAuth === "authorized" ? "authorized" : "idle");
@@ -1455,6 +1468,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       let showcaseLocale;
       ctx.inject(["locale"], (c) => {
         showcaseLocale = c.locale;
+        localeFace = c.locale ?? null;
         if (!c.locale || typeof c.locale.register !== "function") return;
         c.effect(() => {
           try {
