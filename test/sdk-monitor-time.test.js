@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { spawnSync } from 'node:child_process'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 
-const runtimeUrl = new URL('../lib/cloud-core/runtime.js', import.meta.url).href
+const runtimeUrl = new URL('../lib/cloud-core/runtime.js', import.meta.url).href;
 for (const timezone of ['UTC', 'Asia/Shanghai', 'America/Los_Angeles']) {
   test(`monitor time parsing is explicit and validated in ${timezone}`, () => {
     const script = `
@@ -34,8 +34,11 @@ for (const timezone of ['UTC', 'Asia/Shanghai', 'America/Los_Angeles']) {
       await assert.rejects(() => runtime.call('get_monitor_data',{...base,StartTime:'2026-11-23T08:39:08Z',EndTime:'2026-11-23T07:39:08Z'}),/INVALID_TIME_RANGE/);
       await assert.rejects(() => runtime.call('get_monitor_data',{...base,StartTime:'2026-10-01T07:39:08Z',EndTime:'2026-11-23T08:39:08Z'}),/INVALID_TIME_RANGE/);
       assert.equal(calls.length,before);
-    `
-    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, TZ: timezone }, encoding: 'utf8' })
-    assert.equal(result.status, 0, result.stderr || result.stdout)
-  })
+    `;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      env: { ...process.env, TZ: timezone },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  });
 }
