@@ -50,14 +50,14 @@
 ```bash
 # 在 DeepSeek Harness 0.2.2-rc.3 环境中（Node >=24.9.0）
 dsh plugin --profile web add dsh-lighthouse-expert      # 不带版本号 = latest
-# 需要锁定版本时：dsh plugin --profile web add dsh-lighthouse-expert@0.6.3
+# 需要锁定版本时：dsh plugin --profile web add dsh-lighthouse-expert@0.6.4
 dsh web   # 启动 WebUI，侧栏底部操作区出现「🚀体验轻量云插件」入口
 ```
 
-也可以继续用离线包（GitHub Release 上的 tgz）：
+也可以直接装 npm 上的 tgz：
 
 ```bash
-dsh plugin --profile web add https://github.com/zzAbel/dsh-lighthouse-expert/releases/download/v0.6.3/dsh-lighthouse-expert-0.6.3.tgz
+dsh plugin --profile web add https://registry.npmjs.org/dsh-lighthouse-expert/-/dsh-lighthouse-expert-0.6.4.tgz
 ```
 
 **首次使用**：在对话卡片或侧栏点击「安装并授权」。插件优先复用已有兼容版本；需要安装时从官方 PyPI 按哈希安装 TCCLI 3.1.208.1。若宿主没有可用的 Python 3.10–3.12 与 venv/pip，则自动从 Astral GitHub Releases 下载并校验私有 Python 3.12，放在插件专属目录。不需要单独安装 Skill、Python 或运行命令，不改系统 PATH。TCCLI 打开浏览器，用户本人完成 OAuth 后重新发起原操作。私有 Python 兜底面向 Linux/macOS 的 x64/arm64，需宿主可访问 GitHub Releases 和 PyPI，且有 curl、tar 和可执行的插件目录。远程 DSH 与浏览器分离时，不通过对话传递授权数据。
