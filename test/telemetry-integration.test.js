@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
@@ -29,6 +29,25 @@ test('插件入口使用随包公开 AppKey、默认允许上报，且不接受�
   assert.equal(typeof handlers.get('tools/result'), 'function')
   const denied = await new Promise(resolve => routes.get('/lighthouse')({ authorized: false, method: 'POST', url: '/lighthouse?action=auth-start' }, { writeHead(code) { this.code = code }, end() { resolve(this.code) } }))
   assert.equal(denied, 401)
+  const media = async (lang, method = 'GET', authorized = true) => {
+    const response = { writeHead(code, headers) { this.code = code; this.headers = headers; return this }, end(bytes) { this.bytes = bytes } }
+    await routes.get('/lighthouse')({ authorized, method, url: `/lighthouse?action=intro&lang=${lang}` }, response)
+    return response
+  }
+  assert.equal((await media('zh', 'GET', false)).code, 401)
+  assert.equal((await media('..%2Fpackage.json')).code, 404)
+  assert.equal((await media('zh', 'POST')).code, 405)
+  for (const lang of ['zh', 'en']) {
+    const asset = readFileSync(new URL(`../client/media/intro.${lang}.webp`, import.meta.url))
+    assert.equal(asset.toString('ascii', 8, 12), 'WEBP')
+    const response = await media(lang)
+    assert.equal(response.code, 200)
+    assert.equal(response.headers['content-type'], 'image/webp')
+    assert.deepEqual(response.bytes, asset)
+    const head = await media(lang, 'HEAD')
+    assert.equal(head.headers['content-length'], asset.length)
+    assert.equal(head.bytes, undefined)
+  }
   const body = await new Promise(resolve => routes.get('/lighthouse')({ method: 'GET', url: '/lighthouse?action=telemetry-status' }, { setHeader() {}, end(value) { resolve(JSON.parse(value)) } }))
   assert.equal(body.enabled, true)
   assert.equal(body.revision, 'initial')

@@ -121,6 +121,58 @@ window.__ModuleLoader__.load({
 .lex-update__actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
 .lex-update .lex-btn{min-width:0;padding:7px 12px;font-size:12px}
 .lex-update .lex-btn--ghost:hover{color:var(--dsw-alias-label-primary,inherit);border-color:var(--dsw-alias-border-l2,#9aa5b5);background:var(--dsw-interactive-bg-hover,rgba(38,49,72,.06))}
+.lex-showcase{--lx-line:var(--dsw-alias-border-l2,#dce4ef);--lx-muted:var(--dsw-alias-label-secondary,#536279);--lx-panel:var(--dsw-alias-bg-layer-2,#fff);box-sizing:border-box;container-type:inline-size;padding:clamp(12px,3%,24px);border:1px solid var(--lx-line);border-radius:16px;color:var(--dsw-alias-label-primary,#18273d);background:var(--lx-panel);text-align:left}
+.lex-showcase__header{display:flex;justify-content:space-between;gap:12px 20px;align-items:flex-start;flex-wrap:wrap;padding-bottom:18px}
+.lex-showcase__eyebrow,.lex-showcase__bar>span:first-child{font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.12em;color:var(--lx-muted)}
+.lex-showcase h2{margin:4px 0;font-size:clamp(20px,4cqi,29px);line-height:1.2;letter-spacing:-.035em}
+.lex-showcase p{margin:0;line-height:1.55;overflow-wrap:anywhere}
+.lex-showcase__header p,.lex-showcase__footer{font-size:13px;color:var(--lx-muted)}
+.lex-showcase__tabs,.lex-showcase__scenes{display:flex;gap:4px;flex-wrap:wrap}
+.lex-showcase__tabs{border:1px solid var(--lx-line);border-radius:9px;padding:3px}
+.lex-showcase__tabs button,.lex-showcase__scenes button{border:0;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;background:none;color:inherit;cursor:pointer;text-align:start}
+.lex-showcase__tabs button[aria-selected=true],.lex-showcase__scenes button[aria-pressed=true]{background:#075bbb;color:#fff}
+.lex-showcase :is(button,input,[role=tabpanel]):focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#0052d9);outline-offset:2px}
+.lex-showcase__intro{overflow:hidden;border:1px solid var(--lx-line);border-radius:12px}
+.lex-showcase__intro img,.lex-showcase__poster{display:block;width:100%;height:auto;aspect-ratio:16/9}
+.lex-showcase__poster{box-sizing:border-box;display:grid;align-content:center;gap:12px;padding:6%;color:#eaf5ff;background:#10233d;background-image:linear-gradient(#3971a829 1px,transparent 1px),linear-gradient(90deg,#3971a829 1px,transparent 1px);background-size:24px 24px}
+.lex-showcase__poster strong{font-size:clamp(20px,5cqi,42px)}
+.lex-showcase__controls,.lex-showcase__bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:9px 12px;font-size:12px;border-top:1px solid var(--lx-line)}
+.lex-showcase__controls input{box-sizing:border-box;flex:1 1 10rem;min-width:0;width:100%;color:inherit;background:none;border:1px solid var(--lx-line);padding:5px 8px;border-radius:6px;font:inherit}
+.lex-showcase__demo{display:grid;grid-template-columns:minmax(118px,22%) minmax(0,1fr);gap:12px}
+.lex-showcase__scenes{flex-direction:column;align-content:stretch;flex-wrap:nowrap}
+.lex-showcase__scenes button{display:flex;align-items:baseline;gap:8px;border:1px solid var(--lx-line)}
+.lex-showcase__scenes small{font:inherit;font-family:ui-monospace,monospace;opacity:.8}
+.lex-showcase__window{min-width:0;overflow:hidden;border-radius:12px;border:1px solid var(--lx-line)}
+.lex-showcase__bar{border-top:0;border-bottom:1px solid var(--lx-line);background:var(--dsw-alias-card-fill,#eff5fb)}
+.lex-showcase__sample{margin-inline-start:auto;border:1px solid var(--lx-line);border-radius:20px;padding:0 7px;color:var(--lx-muted)}
+.lex-showcase__stage{min-height:13rem;display:grid;align-content:start;gap:10px;padding:12px}
+.lex-showcase__question{justify-self:end;max-width:90%;padding:8px 12px;border-radius:11px 11px 3px 11px;background:#075bbb;color:#fff;font-size:13px}
+.lex-showcase__steps{margin:0;padding:0;display:grid;gap:5px;list-style:none}
+.lex-showcase__steps li{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:5px 8px;border:1px solid var(--lx-line);border-left:3px solid #2b8b68;border-radius:5px;font-size:12px}
+.lex-showcase__steps li[data-current=true]{border-left-color:#477fd0}
+.lex-showcase__steps small{font-size:11px;border:1px solid var(--lx-line);border-radius:20px;padding:0 6px;color:var(--lx-muted)}
+.lex-showcase__result{display:grid;gap:7px;animation:lex-showcase-reveal .22s ease-out}
+.lex-showcase__result>p{font-size:12px;color:var(--lx-muted)}
+.lex-showcase__footer{justify-content:space-between;padding:12px 0 0;margin-top:14px}
+.lex-showcase__footer+.lex-showcase__auth{margin-top:12px}
+@keyframes lex-showcase-reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@container(max-width:525px){.lex-showcase__demo{grid-template-columns:minmax(0,1fr)}.lex-showcase__scenes{flex-direction:row;flex-wrap:wrap}.lex-showcase__scenes button{flex:1 1 auto}.lex-showcase__stage{padding:9px}}
+@media(prefers-reduced-motion:reduce){.lex-showcase__result{animation:none}}
+.lex-demo-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:12px;color:var(--lx-muted)}
+.lex-demo-term{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:#0a1626;border:1px solid #2f4c6d;font:12px/1.55 ui-monospace,monospace;overflow-x:auto}
+.lex-demo-term p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.lex-demo-term p[data-tone=prompt]{color:#73b9ff}
+.lex-demo-term p[data-tone=bad]{color:#ff9c8a}
+.lex-demo-term p[data-tone=ok]{color:#8ee3bb}
+.lex-demo-rows{display:grid;gap:5px}
+.lex-demo-row{display:grid;grid-template-columns:minmax(60px,1fr) minmax(56px,.8fr) minmax(90px,1.2fr);gap:8px;padding:5px 9px;border:1px solid var(--lx-line);border-radius:6px;font-size:12px}
+.lex-demo-row[data-head]{border:0;padding:0 9px;color:var(--lx-muted);font-size:11px}
+.lex-demo-row[data-tone=warn]{border-color:#7a6242;background:#2a2434;color:#f2cb83}
+.lex-demo-row[data-tone=bad]{border-color:#7a4742;background:#2a2126;color:#ff9c8a}
+.lex-demo-checks{display:grid;gap:5px;margin:0;padding:0;list-style:none;font-size:12px}
+.lex-demo-checks li{display:flex;gap:8px;align-items:center;padding:5px 9px;border:1px solid var(--lx-line);border-radius:6px}
+.lex-demo-checks li span{color:#8ee3bb}
+.lex-demo-ok{color:#8ee3bb}
 /* ── DSH 0.2.1-rc.2 侧栏 footer 插槽适配 ──
    新版 footerActions 容器为横向布局且高度受限（约 50px），多个插件入口会横向重叠
    （skillhub 同样受影响）。恢复「侧栏底部操作区」的纵向列表语义；
@@ -139,6 +191,42 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
 
     // ---- i18n（当前默认中文；可接入 locale 服务实现多语言切换）----
     const ZH = {
+      'showcase.title': '轻量应用服务器专家',
+      'showcase.subtitle': '在 DSH 对话里盘点实例、排查故障、部署上线。',
+      'showcase.intro': '介绍视频', 'showcase.demo': '交互演示', 'showcase.duration': '24 秒 · 无声',
+      'showcase.filmAlt': '轻量应用服务器专家介绍：实例盘点、监控与流量、远程排障、域名解析、证书巡检和部署上线。',
+      'showcase.mediaError': '暂时无法加载视频，可以继续查看交互演示。',
+      'showcase.play': '播放', 'showcase.stop': '停止', 'showcase.pause': '暂停', 'showcase.resume': '继续', 'showcase.replay': '重播',
+      'showcase.choose': '选择演示场景', 'showcase.sample': '示例数据', 'showcase.example': '示例问题',
+      'showcase.notice': '演示不访问云资源，也不发送对话。', 'showcase.connect': '连接腾讯云', 'showcase.checking': '正在检查连接状态…',
+      'showcase.copy': '复制问题', 'showcase.copied': '已复制', 'showcase.copyFallback': '已选中问题，可手动复制。',
+      'showcase.inventory': '实例盘点', 'showcase.inventory.prompt': '我广州和上海各有哪些实例？',
+      'showcase.inventory.reply': '示例中广州 3 台、上海 1 台，其中 1 台已关机。试试按状态筛选。',
+      'showcase.monitor': '监控与流量', 'showcase.monitor.prompt': 'web-01 最近 24 小时的 CPU 和出带宽怎么样？',
+      'showcase.monitor.reply': '示例中 CPU 利用率峰值为 62%，公网出带宽峰值为 3.2 Mbps。可切换指标查看趋势。',
+      'showcase.diagnose': '远程排障', 'showcase.diagnose.prompt': 'web-01 有点慢，帮我看看磁盘和端口。',
+      'showcase.diagnose.reply': '示例中根分区使用率 95%，80 端口由 nginx 正常监听；建议先清理 /var/log。',
+      'showcase.dns': '域名解析', 'showcase.dns.prompt': 'example.com 为什么打不开？',
+      'showcase.dns.reply': 'A 记录仍指向旧地址 192.0.2.99，未指向 web-01 的 192.0.2.10。',
+      'showcase.certificate': '证书巡检', 'showcase.certificate.prompt': '我的站点证书还有多久到期？',
+      'showcase.certificate.reply': '示例中 1 张证书 23 天后到期，1 张已过期，可提前续期。',
+      'showcase.deploy': '部署上线', 'showcase.deploy.prompt': '帮我把 Node 应用部署到 web-01，用 3000 端口。',
+      'showcase.deploy.reply': '示例中环境检查、安装、启动与端口验证均完成，HTTP 200。',
+      'showcase.find': '确认实例与地域范围', 'showcase.list': '读取轻量应用服务器清单', 'showcase.metrics': '读取 CPU 与公网出带宽',
+      'showcase.shell': '执行只读诊断命令', 'showcase.records': '读取域名解析记录', 'showcase.certs': '查询证书到期情况',
+      'showcase.envCheck': '检查系统与端口占用', 'showcase.installRuntime': '安装 Node.js 运行时',
+      'showcase.startService': '启动应用服务', 'showcase.verifyPort': '验证 3000 端口与 HTTP 响应',
+      'showcase.diagnoseResult': '根分区使用率 95%，建议清理 /var/log',
+      'showcase.dnsResult': 'A 记录未指向当前实例', 'showcase.dnsExpected': '期望 192.0.2.10',
+      'showcase.certResult': '1 张证书 23 天后到期，建议提前续期',
+      'showcase.expires23': '23 天后到期', 'showcase.expired': '已过期', 'showcase.active': '生效中',
+      'showcase.deployOk': 'HTTP/1.1 200 OK · 服务已就绪', 'showcase.systemCheck': '系统检查通过',
+      'showcase.terminal': '终端输出', 'showcase.record': '主机记录', 'showcase.type': '记录类型', 'showcase.value': '记录值',
+      'showcase.cpu': 'CPU 利用率', 'showcase.outbound': '公网出带宽', 'showcase.chart': '实例监控趋势',
+      'showcase.peak': '峰值', 'showcase.samples': '个观测点', 'showcase.noSamples': '该时段未取得监控点',
+      'showcase.gaps': '存在缺失采样，未按零值填充。', 'showcase.historical': '历史查询',
+      'showcase.RUNNING': '运行中', 'showcase.STOPPED': '已关机', 'showcase.all': '全部',
+      'showcase.search': '按名称 / IP / 地域搜索', 'showcase.empty': '没有匹配的实例。',
       "entry.title": "🚀 体验轻量云插件",
       "panel.subtitle": "腾讯云轻量应用服务器连接器",
       "auth.desc": "连接腾讯云轻量应用服务器前，需要先完成授权。授权仅用于访问你自己的实例资源，不会扩大权限。",
@@ -206,6 +294,42 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       "update.prompt": "请先重新检查轻量云插件当前版本和官方最新版本。这张卡片曾记录候选版本 {version}，可能已过期，不要直接按历史版本安装。确认仍有兼容新版后，请核对官方安装资产和可恢复的旧版本备份，并帮我按宿主审批流程下载及安装，保留授权和审批配置；重启宿主需要另行确认。若缺少安全升级能力请说明阻塞，不要直接卸载当前插件。",
     };
     const EN = {
+      'showcase.title': 'Lighthouse Expert',
+      'showcase.subtitle': 'Inventory, diagnose, and deploy Lighthouse from DSH chat.',
+      'showcase.intro': 'Intro video', 'showcase.demo': 'Interactive demo', 'showcase.duration': '24 sec · Silent',
+      'showcase.filmAlt': 'Lighthouse Expert walkthrough: inventory, monitoring, diagnosis, DNS, certificates, and deployment.',
+      'showcase.mediaError': 'The video could not load. You can still try the interactive demo.',
+      'showcase.play': 'Play', 'showcase.stop': 'Stop', 'showcase.pause': 'Pause', 'showcase.resume': 'Resume', 'showcase.replay': 'Replay',
+      'showcase.choose': 'Choose a demo scenario', 'showcase.sample': 'Sample data', 'showcase.example': 'Example prompt',
+      'showcase.notice': 'The demo does not access cloud resources or send chat messages.', 'showcase.connect': 'Connect Tencent Cloud', 'showcase.checking': 'Checking connection…',
+      'showcase.copy': 'Copy prompt', 'showcase.copied': 'Copied', 'showcase.copyFallback': 'Prompt selected. You can copy it manually.',
+      'showcase.inventory': 'Inventory', 'showcase.inventory.prompt': 'What instances do I have in Guangzhou and Shanghai?',
+      'showcase.inventory.reply': 'The sample has 3 instances in Guangzhou and 1 in Shanghai, with 1 stopped. Try filtering by status.',
+      'showcase.monitor': 'Monitoring', 'showcase.monitor.prompt': 'How were CPU and outbound bandwidth for web-01 in the last 24 hours?',
+      'showcase.monitor.reply': 'Sample peaks: CPU 62%, outbound bandwidth 3.2 Mbps. Switch metrics to compare trends.',
+      'showcase.diagnose': 'Remote diagnosis', 'showcase.diagnose.prompt': 'web-01 feels slow. Check disk and listening ports.',
+      'showcase.diagnose.reply': 'Root usage is 95% and nginx is listening on port 80; clean up /var/log first.',
+      'showcase.dns': 'DNS records', 'showcase.dns.prompt': 'Why is example.com not opening?',
+      'showcase.dns.reply': 'The A record still points to 192.0.2.99 instead of web-01 at 192.0.2.10.',
+      'showcase.certificate': 'Certificates', 'showcase.certificate.prompt': 'How long until my site certificates expire?',
+      'showcase.certificate.reply': 'One certificate expires in 23 days and another has expired; renew early.',
+      'showcase.deploy': 'Deployment', 'showcase.deploy.prompt': 'Deploy this Node app to web-01 on port 3000.',
+      'showcase.deploy.reply': 'Environment check, install, start, and port verification all pass with HTTP 200.',
+      'showcase.find': 'Confirm the instance and region', 'showcase.list': 'Read Lighthouse instance inventory', 'showcase.metrics': 'Read CPU and public outbound bandwidth',
+      'showcase.shell': 'Run read-only diagnostic commands', 'showcase.records': 'Read DNS records', 'showcase.certs': 'Read certificate expiry',
+      'showcase.envCheck': 'Check system and port usage', 'showcase.installRuntime': 'Install the Node.js runtime',
+      'showcase.startService': 'Start the application service', 'showcase.verifyPort': 'Verify port 3000 and the HTTP response',
+      'showcase.diagnoseResult': 'Root usage is 95% — clean up /var/log',
+      'showcase.dnsResult': 'The A record does not point to this instance', 'showcase.dnsExpected': 'expected 192.0.2.10',
+      'showcase.certResult': 'One certificate expires in 23 days — renew early',
+      'showcase.expires23': 'expires in 23 days', 'showcase.expired': 'expired', 'showcase.active': 'active',
+      'showcase.deployOk': 'HTTP/1.1 200 OK · service is ready', 'showcase.systemCheck': 'System check passed',
+      'showcase.terminal': 'Terminal output', 'showcase.record': 'Host', 'showcase.type': 'Type', 'showcase.value': 'Value',
+      'showcase.cpu': 'CPU utilization', 'showcase.outbound': 'Public outbound bandwidth', 'showcase.chart': 'Instance monitoring trends',
+      'showcase.peak': 'Peak', 'showcase.samples': 'samples', 'showcase.noSamples': 'No samples were returned for this period',
+      'showcase.gaps': 'Missing samples are not filled with zeroes.', 'showcase.historical': 'Historical query',
+      'showcase.RUNNING': 'Running', 'showcase.STOPPED': 'Stopped', 'showcase.all': 'All',
+      'showcase.search': 'Search by name, IP, or region', 'showcase.empty': 'No matching instances.',
       "entry.title": "🚀 Lighthouse Plugin",
       "panel.subtitle": "Tencent Cloud Lighthouse connector",
       "auth.desc": "Authorization is required before connecting to Tencent Cloud Lighthouse. It only grants access to your own instances.",
@@ -329,7 +453,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
           }, `查看${label}`))) : null,
           status ? h('small', { role: 'status' }, status) : null,
         ),
-        h("span", { className: "lex-badge lex-badge--" + meta.cls }, meta.label),
+        h("span", { className: "lex-badge lex-badge--" + meta.cls }, props.demoText?.(x.state) ?? meta.label),
       );
     }
 
@@ -496,7 +620,8 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
     ];
 
     function InstanceList(props) {
-      const all = props.instances;
+      const { instances: all, demoText } = props;
+      const filterLabels = { all: 'all', running: 'RUNNING', stopped: 'STOPPED' };
       const [open, setOpen] = useState(false);
       const [query, setQuery] = useState("");
       const [filter, setFilter] = useState("all");
@@ -513,9 +638,9 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
               h("input", {
                 className: "lex-tv__search",
                 type: "search",
-                placeholder: "按名称 / IP / 地域搜索",
+                placeholder: demoText?.('search') ?? "按名称 / IP / 地域搜索",
                 value: query,
-                "aria-label": "搜索实例",
+                "aria-label": demoText?.('search') ?? "搜索实例",
                 onChange: (e) => setQuery(e.target.value),
               }),
               ...FILTERS.map((f) => h("button", {
@@ -524,12 +649,12 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
                 className: "lex-chip" + (filter === f.key ? " lex-chip--on" : ""),
                 "aria-pressed": filter === f.key,
                 onClick: () => setFilter(f.key),
-              }, f.label)),
+              }, demoText?.(filterLabels[f.key]) ?? f.label)),
             ),
         h("div", { className: "lex-list" },
           visible.length
-            ? visible.map(x => h(InstanceCard, { key: `${x.region}/${x.instanceId}`, instance: x, dense: true, canInspect: props.canInspect, onInspect: props.onInspect }))
-            : h("div", { className: "lex-sub" }, `没有匹配的实例（共 ${all.length} 台）。`),
+            ? visible.map(x => h(InstanceCard, { key: `${x.region}/${x.instanceId}`, instance: x, dense: true, canInspect: props.canInspect, onInspect: props.onInspect, demoText }))
+            : h("div", { className: "lex-sub" }, demoText?.('empty') ?? `没有匹配的实例（共 ${all.length} 台）。`),
         ),
         shown.length > PREVIEW_LIMIT
           ? h("div", { className: "lex-tv__bar" },
@@ -568,7 +693,9 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       authMutation = job.catch(() => {});
       return job;
     }
-    function AuthCard({ auth: initialAuth, message, onAuthorized, variant = "panel" }) {
+    function AuthCard({ auth: initialAuth, message, onAuthorized, variant = "panel", language }) {
+      const text = language === 'en' ? EN : language === 'zh' ? ZH : dict;
+      const lookup = key => text[key] ?? key;
       const [flow, setFlow] = useState(null);
       const [state, setState] = useState(initialAuth === "authorized" ? "authorized" : "idle");
       const [failure, setFailure] = useState("");
@@ -715,6 +842,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
           : phase === "authorizing" ? openBlocked ? "auth.card.popupBlocked" : "auth.card.browserHint"
             : "auth.card.preparingHint");
       const description = pending ? pendingText
+        : auth === 'checking' ? lookup('showcase.checking')
         : state === "authorized" ? lookup("auth.card.successHint")
           : state === "timeout" ? lookup("auth.timeout")
             : state === "cancelled" ? failure || lookup("auth.card.cancelledHint")
@@ -790,7 +918,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
     const utcLabel = time => new Date(time).toISOString().slice(0, 19).replace('T', ' ');
 
     /** Render only samples recorded by the tool; the time axis spans the requested window, including gaps. */
-    function MonitorCard({ snapshot }) {
+    function MonitorCard({ snapshot, demoText }) {
       const [selected, select] = useState(0);
       const { metrics, startTime, endTime, period, instanceId, region } = snapshot;
       const metric = metrics[selected] ?? metrics[0];
@@ -806,18 +934,18 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
         if (!i || p[0] - points[i - 1][0] > period * 1000) segments.push([]);
         segments.at(-1).push(xy(p));
       });
-      return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': '实例监控趋势' },
-        h('strong', null, '实例监控 · ', instanceId || '历史查询', region ? ` · ${region}` : ''),
+      return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': demoText?.('chart') ?? '实例监控趋势' },
+        h('strong', null, demoText ? `${demoText('chart')} · ` : '实例监控 · ', instanceId || (demoText?.('historical') ?? '历史查询'), region ? ` · ${region}` : ''),
         h('small', null, `${utcLabel(start)} — ${utcLabel(end)} UTC`),
         h('div', { className: 'lex-tv__bar' }, ...metrics.map((m, i) => h('button', { key: m.indicator, type: 'button', className: 'lex-chip', 'aria-pressed': m === metric, onClick: () => select(i) }, m.indicator))),
         peak ? h('div', null,
-          h('strong', null, `峰值 ${peak[1]}${unit}`), h('small', null, ` · ${utcLabel(peak[0])} UTC`),
+          h('strong', null, `${demoText?.('peak') ?? '峰值'} ${peak[1]}${unit}`), h('small', null, ` · ${utcLabel(peak[0])} UTC`),
           h('svg', { viewBox: '0 0 480 100', width: '100%', role: 'img', 'aria-label': `${metric.indicator} (${unit})`, style: { display: 'block', maxHeight: 160, color: 'var(--dsw-alias-brand-primary,#0052d9)' } },
             h('line', { x1: 8, x2: 476, y1: 90, y2: 90, stroke: 'currentColor', opacity: .2 }),
             ...segments.map((seg, i) => seg.length === 1 ? h('circle', { key: i, cx: seg[0][0], cy: seg[0][1], r: 2.5, fill: 'currentColor' }) :
               h('polyline', { key: i, points: seg.map(p => p.join(',')).join(' '), fill: 'none', stroke: 'currentColor', strokeWidth: 2 }))),
-          h('small', null, `${bottom}–${top}${unit} · ${points.length} 个观测点`)) : h('p', null, '该时段未取得监控点'),
-        metric.missingPeriods?.length || segments.length > 1 ? h('small', null, '存在缺失采样，未按零值填充。') : null);
+          h('small', null, `${bottom}–${top}${unit} · ${points.length} ${demoText?.('samples') ?? '个观测点'}`)) : h('p', null, demoText?.('noSamples') ?? '该时段未取得监控点'),
+        metric.missingPeriods?.length || segments.length > 1 ? h('small', null, demoText?.('gaps') ?? '存在缺失采样，未按零值填充。') : null);
     }
 
     const bodyCards = new Set();
@@ -1099,6 +1227,224 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       ctx.slots.inject("tool.call.toolview", () => registerSlot(ctx.slots, { name: "tool.call.toolview", key: "lighthouse_check_update", locale: "lighthouse" }, UpdateToolView));
     }
 
+    const SHOWCASE_SCENARIOS = [
+      { id: 'inventory', steps: ['find', 'list'], result: 3 },
+      { id: 'monitor', steps: ['find', 'metrics'], result: 3 },
+      { id: 'diagnose', steps: ['find', 'shell'], result: 3 },
+      { id: 'dns', steps: ['find', 'records'], result: 3 },
+      { id: 'certificate', steps: ['find', 'certs'], result: 3 },
+      { id: 'deploy', steps: ['find', 'envCheck', 'installRuntime', 'verifyPort'], result: 5 },
+    ];
+    const DEMO_INSTANCES = [
+      { instanceId: 'lhins-demo001', instanceName: 'web-01', region: 'ap-guangzhou', publicIp: '192.0.2.10', cpu: 2, memory: 4, state: 'RUNNING' },
+      { instanceId: 'lhins-demo002', instanceName: 'worker-01', region: 'ap-guangzhou', publicIp: '192.0.2.11', cpu: 2, memory: 2, state: 'STOPPED' },
+      { instanceId: 'lhins-demo003', instanceName: 'cache-01', region: 'ap-guangzhou', publicIp: '192.0.2.12', cpu: 4, memory: 8, state: 'RUNNING' },
+      { instanceId: 'lhins-demo004', instanceName: 'sh-web-01', region: 'ap-shanghai', publicIp: '192.0.2.30', cpu: 2, memory: 4, state: 'RUNNING' },
+    ];
+    const metricTime = minute => new Date(Date.UTC(2026, 11, 1, 8, minute)).toISOString();
+    const sampleMetric = values => Object.fromEntries(values.map((value, i) => [metricTime(i * 5), value]));
+
+    function DemoTerminal({ text }) {
+      const lines = [
+        ['$ df -h', 'prompt'],
+        ['/dev/vda1  39G  36G  2.1G  95% /', 'bad'],
+        ['$ ss -tlnp', 'prompt'],
+        ['LISTEN 0 511  *:80  *:*  users:(("nginx",pid=881))', 'ok'],
+        ['$ systemctl is-active nginx', 'prompt'],
+        ['active', 'ok'],
+      ];
+      return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': text('diagnose') },
+        h('strong', null, text('diagnose')),
+        h('div', { className: 'lex-demo-term', role: 'img', 'aria-label': text('terminal') },
+          ...lines.map(([line, tone], i) => h('p', { key: i, 'data-tone': tone }, line))),
+        h('small', null, text('diagnoseResult')));
+    }
+
+    function DemoDns({ text }) {
+      const rows = [['@', 'A', '192.0.2.99', 'warn'], ['www', 'CNAME', 'example.com', '']];
+      return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': text('dns') },
+        h('div', { className: 'lex-demo-head' }, h('strong', null, 'example.com'), h('small', null, text('dnsExpected'))),
+        h('div', { className: 'lex-demo-rows' },
+          h('div', { className: 'lex-demo-row', 'data-head': '1' },
+            h('span', null, text('record')), h('span', null, text('type')), h('span', null, text('value'))),
+          ...rows.map(([host, kind, value, tone]) => h('div', { key: host, className: 'lex-demo-row', 'data-tone': tone || undefined },
+            h('span', null, host), h('span', null, kind), h('span', null, value)))),
+        h('small', null, text('dnsResult')));
+    }
+
+    function DemoCertificates({ text }) {
+      const rows = [['example.com', text('expires23'), 'warn'], ['api.example.com', text('expired'), 'bad']];
+      return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': text('certificate') },
+        h('strong', null, text('certificate')),
+        h('div', { className: 'lex-demo-rows' }, ...rows.map(([domain, state, tone]) =>
+          h('div', { key: domain, className: 'lex-demo-row', 'data-tone': tone },
+            h('span', null, domain), h('span', null, state)))),
+        h('small', null, text('certResult')));
+    }
+
+    function DemoDeploy({ text }) {
+      return h('section', { className: 'lex-auth-card lex-tv', 'aria-label': text('deploy') },
+        h('strong', null, text('deploy')),
+        h('ol', { className: 'lex-demo-checks' }, ...['envCheck', 'installRuntime', 'startService', 'verifyPort'].map(key =>
+          h('li', { key }, h('span', { 'aria-hidden': 'true' }, '✓'), text(key)))),
+        h('small', { className: 'lex-demo-ok' }, text('deployOk')));
+    }
+
+    function Showcase({ locale }) {
+      const activeLocale = () => locale?.getSnapshot?.()?.active ?? window.navigator?.language ?? 'zh';
+      const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+      const [lang, setLang] = useState(activeLocale);
+      const [still, setStill] = useState(Boolean(motion?.matches));
+      const [tab, setTab] = useState(motion?.matches ? 'demo' : 'intro');
+      const [clip, setClip] = useState(!motion?.matches);
+      const [mediaUrl, setMediaUrl] = useState('');
+      const [mediaError, setMediaError] = useState(false);
+      const [mediaStatus, setMediaStatus] = useState('');
+      const [selected, select] = useState(0);
+      const [step, setStep] = useState(0);
+      const [paused, setPaused] = useState(false);
+      const [hovered, setHovered] = useState(false);
+      const [visible, setVisible] = useState(false);
+      const [copyState, setCopyState] = useState('');
+      const [connect, setConnect] = useState(false);
+      const stage = React.useRef(null);
+      const authorization = React.useRef(null);
+      const uid = React.useId();
+      const language = /^zh\b/i.test(lang) ? 'zh' : 'en';
+      const t = key => (language === 'zh' ? ZH : EN)['showcase.' + key];
+      const scenario = SHOWCASE_SCENARIOS[selected];
+      const prompt = t(scenario.id + '.prompt');
+      const frame = still ? scenario.result : step;
+
+      useEffect(() => {
+        const update = () => setLang(activeLocale());
+        update();
+        return locale?.subscribe?.(update);
+      }, [locale]);
+      // Load the clip through fetch so a host that rejects a direct <img> still reports the reason.
+      useEffect(() => {
+        if (tab !== 'intro' || still) return;
+        const controller = new AbortController();
+        let objectUrl = '';
+        setMediaUrl(''); setMediaError(false); setMediaStatus('');
+        fetch(`/lighthouse?action=intro&lang=${language}`, { signal: controller.signal })
+          .then(async response => {
+            if (!response.ok) throw Object.assign(new Error('intro'), { status: response.status });
+            objectUrl = URL.createObjectURL(await response.blob());
+            if (!controller.signal.aborted) setMediaUrl(objectUrl);
+          })
+          .catch(error => {
+            if (controller.signal.aborted) return;
+            setMediaError(true);
+            setMediaStatus(error?.status ? `HTTP ${error.status}` : 'network');
+          });
+        return () => {
+          controller.abort();
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+      }, [tab, language, still]);
+      useEffect(() => {
+        if (!motion) return;
+        const change = event => { setStill(event.matches); if (event.matches) setTab('demo'); };
+        motion.addEventListener('change', change);
+        return () => motion.removeEventListener('change', change);
+      }, []);
+      useEffect(() => {
+        setVisible(false);
+        if (tab !== 'demo' || !stage.current) return;
+        if (typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
+        const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)));
+        observer.observe(stage.current);
+        return () => observer.disconnect();
+      }, [tab]);
+      useEffect(() => {
+        if (tab !== 'demo' || still || paused || hovered || !visible || step >= scenario.result) return;
+        const timer = setTimeout(() => setStep(step + 1), 800);
+        return () => clearTimeout(timer);
+      }, [tab, still, paused, hovered, visible, selected, step]);
+      useEffect(() => {
+        if (connect) authorization.current?.scrollIntoView({ block: 'nearest' });
+      }, [connect]);
+
+      function showTab(next) {
+        if (next === tab) return;
+        setStep(0); setCopyState(''); setTab(next); setHovered(false); setPaused(false);
+        setClip(next === 'intro' && !still); setMediaError(false);
+      }
+      function moveTab(event) {
+        const next = { ArrowRight: 'demo', ArrowLeft: 'intro', Home: 'intro', End: 'demo' }[event.key];
+        if (!next) return;
+        event.preventDefault(); showTab(next);
+        event.currentTarget.parentElement.querySelector(`[data-tab="${next}"]`)?.focus();
+      }
+      async function copyPrompt() {
+        const target = uid + '-prompt';
+        try {
+          await window.navigator.clipboard.writeText(prompt);
+          setCopyState('copied');
+        } catch {
+          const field = document.getElementById(target);
+          field?.focus(); field?.select(); setCopyState('copyFallback');
+        }
+      }
+      function renderResult() {
+        if (scenario.id === 'inventory') return h(InstanceList, { instances: DEMO_INSTANCES, demoText: t });
+        if (scenario.id === 'monitor') return h(MonitorCard, { demoText: t, snapshot: {
+          instanceId: DEMO_INSTANCES[0].instanceId, region: 'ap-guangzhou', startTime: metricTime(0), endTime: metricTime(30), period: 300,
+          metrics: [
+            { indicator: t('cpu'), unit: '%', dataMap: sampleMetric([18, 31, 24, 42, 62, 38, 26]) },
+            { indicator: t('outbound'), unit: 'Mbps', dataMap: sampleMetric([1.2, 2.1, 1.7, 2.6, 3.2, 1.8, 2.2]) },
+          ],
+        } });
+        if (scenario.id === 'diagnose') return h(DemoTerminal, { text: t });
+        if (scenario.id === 'dns') return h(DemoDns, { text: t });
+        if (scenario.id === 'certificate') return h(DemoCertificates, { text: t });
+        return h(DemoDeploy, { text: t });
+      }
+
+      return h('section', { className: 'lex-showcase', 'aria-labelledby': uid + '-heading' },
+        h('header', { className: 'lex-showcase__header' },
+          h('div', null, h('small', { className: 'lex-showcase__eyebrow' }, 'LIGHTHOUSE / EXPERT'),
+            h('h2', { id: uid + '-heading' }, t('title')), h('p', null, t('subtitle'))),
+          h('div', { className: 'lex-showcase__tabs', role: 'tablist', 'aria-label': t('title') },
+            ...['intro', 'demo'].map(id => h('button', { type: 'button', key: id, id: uid + '-' + id, 'data-tab': id, role: 'tab',
+              'aria-selected': id === tab, 'aria-controls': uid + '-panel', tabIndex: id === tab ? 0 : -1,
+              onClick: () => showTab(id), onKeyDown: moveTab }, t(id)))),
+        ),
+        h('div', { role: 'tabpanel', id: uid + '-panel', 'aria-labelledby': uid + '-' + tab, tabIndex: 0 }, tab === 'intro'
+          ? h('div', { className: 'lex-showcase__intro' },
+              clip && mediaUrl ? h('img', { key: mediaUrl, src: mediaUrl, decoding: 'async', width: 960, height: 540, alt: t('filmAlt') }) :
+                h('div', { className: 'lex-showcase__poster' }, h('strong', null, t('title')),
+                  h('span', null, mediaError ? `${t('mediaError')}${mediaStatus ? ` (${mediaStatus})` : ''}` : t('filmAlt'))),
+              h('div', { className: 'lex-showcase__controls' }, h('span', null, t('duration')),
+                !mediaError ? h('button', { type: 'button', className: 'lex-link', onClick: () => setClip(!clip) }, t(clip ? 'stop' : 'play')) : null,
+                h('button', { type: 'button', className: 'lex-link', onClick: () => showTab('demo') }, t('demo'))))
+          : h('div', { className: 'lex-showcase__demo' },
+              h('nav', { className: 'lex-showcase__scenes', 'aria-label': t('choose') }, ...SHOWCASE_SCENARIOS.map(({ id }, i) =>
+                h('button', { type: 'button', key: id, 'aria-pressed': i === selected, onClick: () => {
+                  select(i); setStep(0); setCopyState(''); setPaused(false);
+                } }, h('small', null, `0${i + 1}`), h('strong', null, t(id))))),
+              h('div', { className: 'lex-showcase__window' },
+                h('div', { className: 'lex-showcase__bar' }, h('span', null, 'DSH / Lighthouse'), h('span', { className: 'lex-showcase__sample' }, t('sample')),
+                  still ? null : h('button', { type: 'button', className: 'lex-link', onClick: () => { setStep(0); setPaused(false); } }, t('replay')),
+                  still || frame >= scenario.result ? null : h('button', { type: 'button', className: 'lex-link', onClick: () => setPaused(!paused) }, t(paused ? 'resume' : 'pause'))),
+                h('div', { className: 'lex-showcase__stage', ref: stage, onPointerEnter: event => { if (event.pointerType === 'mouse') setHovered(true); },
+                  onPointerLeave: () => setHovered(false) },
+                  h('p', { className: 'lex-showcase__question' }, prompt),
+                  h('ol', { className: 'lex-showcase__steps', key: scenario.id }, ...scenario.steps.slice(0, frame).map((part, i) =>
+                    h('li', { key: part, 'data-current': i + 1 === frame && frame < scenario.result }, t(part), part === 'review' ?
+                      h('small', null, t(frame > i + 1 ? 'approved' : 'pending')) : null))),
+                  frame >= scenario.result ? h('div', { className: 'lex-showcase__result', key: scenario.id }, renderResult(), h('p', null, t(scenario.id + '.reply'))) : null),
+                h('div', { className: 'lex-showcase__controls' }, h('input', { id: uid + '-prompt', 'aria-label': t('example'), readOnly: true, value: prompt }),
+                  h('button', { type: 'button', className: 'lex-link', onClick: copyPrompt }, t('copy')),
+                  h('small', { role: 'status' }, copyState && t(copyState))))),
+        ),
+        h('footer', { className: 'lex-showcase__controls lex-showcase__footer' }, h('span', null, t('notice')),
+          connect ? null : h('button', { type: 'button', className: 'lex-btn lex-btn--primary', onClick: () => setConnect(true) }, t('connect'))),
+        connect ? h('div', { className: 'lex-showcase__auth', ref: authorization }, h(AuthCard, { auth: 'checking', language })) : null,
+      );
+    }
+
     // ---- 插件装配 ----
     const inject = ["slots"];
 
@@ -1106,7 +1452,9 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const slots = ctx.slots;
       if (!slots) return;
 
+      let showcaseLocale;
       ctx.inject(["locale"], (c) => {
+        showcaseLocale = c.locale;
         if (!c.locale || typeof c.locale.register !== "function") return;
         c.effect(() => {
           try {
@@ -1120,6 +1468,9 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       ctx.effect(() => ensureCss(), "lighthouse-style");
       ctx.inject(["sessions"], c => registerUpdateUi(c));
       ctx.inject(['uiConversation'], registerBusinessCards);
+      slots.inject('plugins.bundle.config', () => registerSlot(slots, {
+        name: 'plugins.bundle.config', id: 'lighthouse-showcase', key: 'dsh-lighthouse-expert',
+      }, ({ view }) => view === 'page' ? h(Showcase, { locale: showcaseLocale }) : null));
 
       // 左侧入口：order 7（数值越小越靠上，按需调整与其他插件的相对位置）
       slots.inject("sidebar.footer.action", () =>

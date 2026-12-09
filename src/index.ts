@@ -11,6 +11,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
 import { homedir } from 'node:os'
 import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createTelemetry } from './telemetry/reporter.js'
 import { BEACON_PUBLIC_APP_KEY } from './telemetry/beacon.js'
@@ -30,6 +31,28 @@ export { loadSkills, parseSkillFile, EXPERT_SYSTEM_PROMPT, TOOL_NAME_NOTE } from
 
 export const name = 'lighthouse-expert'
 export const inject = ['tools']
+
+async function serveIntro(req: IncomingMessage, res: ServerResponse, lang: string | null): Promise<void> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { allow: 'GET, HEAD' }).end()
+    return
+  }
+  const asset = lang === 'zh' ? 'intro.zh.webp' : lang === 'en' ? 'intro.en.webp' : undefined
+  if (!asset) { res.writeHead(404).end(); return }
+  // Some hosts load lib/index.js from a copied location; try the packed layout and its neighbours.
+  let file: Buffer | undefined
+  for (const candidate of [`../client/media/${asset}`, `./media/${asset}`, `../media/${asset}`]) {
+    file = await readFile(new URL(candidate, import.meta.url)).catch(() => undefined)
+    if (file) break
+  }
+  if (!file) { res.writeHead(404).end(); return }
+  res.writeHead(200, {
+    'content-type': 'image/webp',
+    'content-length': file.length,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  }).end(req.method === 'HEAD' ? undefined : file)
+}
 
 export interface Config {
   readonly?: boolean
@@ -231,6 +254,8 @@ export function apply(ctx: Context, config: Config): void {
       handler: (req, res) => {
         const rejection = connection.requestRejection(req)
         if (rejection) { res.writeHead(rejection, { 'cache-control': 'no-store' }); res.end(); return }
+        const params = new URL(req.url ?? '/', 'http://localhost').searchParams
+        if (params.get('action') === 'intro') return serveIntro(req, res, params.get('lang'))
         return observation.run('panel', () => handleLighthouseApi(req, res, api, ensureCloudTools,
           async () => ({ backend: 'tccli', readonly: config.readonly ?? false }), updates.readCached, telemetry))
       },

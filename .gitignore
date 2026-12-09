@@ -9,3 +9,4 @@ test/tccli-*/
 .codebuddy/local-validation/
 # Internal design notes are kept outside the published repository.
 docs/
+.DS_Store

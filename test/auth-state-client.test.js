@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
-function harness(t, { route, open, hostname = 'cloud.example' } = {}) {
+function harness(t, { route, open, hostname = 'cloud.example', language, reducedMotion = false } = {}) {
   let loaded, frame
   let auth = 'authorized'
   let telemetry
@@ -12,6 +12,7 @@ function harness(t, { route, open, hostname = 'cloud.example' } = {}) {
   const timers = new Map(), slots = new Map(), instances = [], calls = []
   const React = {
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    useId: () => 'test-showcase',
     useState(initial) {
       const f = frame, index = f.index++
       if (!(index in f.values)) f.values[index] = typeof initial === 'function' ? initial() : initial
@@ -29,16 +30,27 @@ function harness(t, { route, open, hostname = 'cloud.example' } = {}) {
       f.effects[index] = { deps, cleanup: fn() }
     },
   }
+  const URLApi = class extends URL {}
+  URLApi.createObjectURL = () => 'blob:media'
+  URLApi.revokeObjectURL = () => {}
   vm.runInNewContext(readFileSync(new URL('../client/client.js', import.meta.url), 'utf8'), {
-    window: { open, location: { hostname }, __ModuleLoader__: { load: value => { loaded = value } } },
-    document: { visibilityState: 'visible' }, AbortController, AbortSignal, URL, console,
+    window: {
+      open, location: { hostname }, navigator: { language },
+      matchMedia: () => ({ matches: reducedMotion, addEventListener() {}, removeEventListener() {} }),
+      __ModuleLoader__: { load: value => { loaded = value } },
+    },
+    document: { visibilityState: 'visible' }, AbortController, AbortSignal, URL: URLApi, console,
     setInterval(fn, delay) { timers.set(fn, delay); return fn }, clearInterval(fn) { timers.delete(fn) },
     fetch: async (url, init) => {
       calls.push([url, init])
       const override = route?.(url, init)
       if (override) return override
       if (url.includes('auth-start') && authResponse) return { ok: false, status: 409, json: async () => authResponse }
-      return { ok: url.includes('auth-start') || statusOk, json: async () => url.includes('auth-start') ? { flowId: 'flow-reauth' } : { auth, connection: { backend: 'tccli' }, ...(telemetry === undefined ? {} : { telemetry }) } }
+      return {
+        ok: url.includes('auth-start') || statusOk,
+        blob: async () => ({}),
+        json: async () => url.includes('auth-start') ? { flowId: 'flow-reauth' } : { auth, connection: { backend: 'tccli' }, ...(telemetry === undefined ? {} : { telemetry }) },
+      }
     },
   })
   loaded.factory(() => React).apply({ slots: { inject: (_key, fn) => fn(), register(options, fn) { slots.set(options.key ?? options.id, fn) } }, inject() {}, effect() {} })
@@ -66,6 +78,46 @@ function nodes(node) {
   return [node, ...nodes(node.children)]
 }
 const authNode = node => nodes(node).find(item => typeof item.type === 'function' && 'auth' in item.props)
+
+function mountShowcase(h) {
+  const detail = h.slots.get('dsh-lighthouse-expert')
+  assert.equal(detail({ view: 'modal' }), null)
+  const { type, props } = detail({ view: 'page' })
+  return h.mount(type, props)
+}
+
+test('installed detail loads the localized intro through fetch without checking authorization', async t => {
+  const h = harness(t, { language: 'en-US' })
+  const showcase = mountShowcase(h)
+  showcase.render(); await h.flush()
+  const image = nodes(showcase.render()).find(node => node.type === 'img')
+  assert.equal(image.props.src, 'blob:media')
+  assert.deepEqual(h.calls.map(([url]) => url), ['/lighthouse?action=intro&lang=en'])
+})
+
+test('reduced-motion demo shows three local results without contacting the host', t => {
+  const h = harness(t, { reducedMotion: true })
+  const showcase = mountShowcase(h)
+  const byText = text => nodes(showcase.render()).find(node => node.type === 'button' && node.children.some(child => child === text || child?.children?.includes(text)))
+  assert.equal(nodes(showcase.render()).some(node => node.type === 'img'), false)
+  assert.match(JSON.stringify(showcase.render()), /广州 3 台、上海 1 台/)
+  byText('监控与流量').props.onClick()
+  assert.match(JSON.stringify(showcase.render()), /62%.*3\.2 Mbps/)
+  byText('远程排障').props.onClick()
+  assert.match(JSON.stringify(showcase.render()), /95%/)
+  byText('域名解析').props.onClick()
+  assert.match(JSON.stringify(showcase.render()), /192\.0\.2\.99/)
+  byText('证书巡检').props.onClick()
+  assert.match(JSON.stringify(showcase.render()), /23 天后到期/)
+  byText('部署上线').props.onClick()
+  const deploy = nodes(showcase.render()).find(node => node.type?.name === 'DemoDeploy')
+  assert.ok(deploy, 'deploy result component is rendered')
+  assert.match(JSON.stringify(h.mount(deploy.type, deploy.props).render()), /HTTP\/1\.1 200 OK/)
+  assert.deepEqual(h.calls, [])
+  byText('连接腾讯云').props.onClick()
+  assert.equal(authNode(showcase.render())?.props.auth, 'checking')
+  assert.equal(posts(h).length, 0)
+})
 
 test('open account panel refreshes invalidated state instead of retaining authorized forever', async t => {
   const h = harness(t)
