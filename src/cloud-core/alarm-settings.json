@@ -46,7 +46,7 @@
   "公网出带宽": {
     "monitorAnalysis": {
       "Namespace": "QCE/LIGHTHOUSE",
-      "MetricName": "WanOuttraffic",
+      "MetricName": "LighthouseOuttraffic",
       "DimensionName": "InstanceId",
       "Description": "公网出带宽"
     },
@@ -68,7 +68,7 @@
   "公网入带宽": {
     "monitorAnalysis": {
       "Namespace": "QCE/LIGHTHOUSE",
-      "MetricName": "WanIntraffic",
+      "MetricName": "LighthouseIntraffic",
       "DimensionName": "InstanceId",
       "Description": "公网入带宽"
     },
@@ -90,7 +90,7 @@
   "磁盘利用率": {
     "monitorAnalysis": {
       "Namespace": "QCE/LIGHTHOUSE",
-      "MetricName": "CvmDiskUsage",
+      "MetricName": "DiskUsage",
       "DimensionName": "InstanceId",
       "Description": "磁盘利用率"
     },
@@ -112,7 +112,7 @@
   "出带宽使用率": {
     "monitorAnalysis": {
       "Namespace": "QCE/LIGHTHOUSE",
-      "MetricName": "OutBandUsage",
+      "MetricName": "LighthouseOutratio",
       "DimensionName": "InstanceId",
       "Description": "出带宽使用率"
     },
