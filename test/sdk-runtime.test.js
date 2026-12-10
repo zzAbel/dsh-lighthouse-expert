@@ -112,7 +112,7 @@ test('all six monitor metrics route through QCE/LIGHTHOUSE without extra lookups
   assert.ok(metrics.every((c) => c.service === 'monitor' && c.version === '2018-07-24' && c.region === 'ap-shanghai'));
   assert.deepEqual(
     metrics.map((c) => c.params.MetricName),
-    ['CpuUsage', 'MemUsage', 'WanOuttraffic', 'WanIntraffic', 'CvmDiskUsage', 'OutBandUsage'],
+    ['CpuUsage', 'MemUsage', 'LighthouseOuttraffic', 'LighthouseIntraffic', 'DiskUsage', 'LighthouseOutratio'],
   );
   for (const request of metrics) {
     assert.equal(request.params.Namespace, 'QCE/LIGHTHOUSE');

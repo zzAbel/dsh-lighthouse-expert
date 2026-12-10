@@ -60,7 +60,7 @@ const monitor = {
         dataMap: { [stamp(0)]: 0, [stamp(1)]: 6, [stamp(4)]: 2 },
         missingPeriods: [{ start: stamp(2), end: stamp(3), points: 2 }],
       },
-      { indicator: '公网入带宽', unit: 'Mbps', dataMap: {} },
+      { indicator: '公网入带宽', unit: 'MBytes/s', dataMap: {} },
     ],
   },
 };

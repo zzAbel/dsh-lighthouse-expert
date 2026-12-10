@@ -1204,7 +1204,7 @@
   },
   {
     "name": "get_monitor_data",
-    "description": "Query supported instance metrics as raw structured datapoints.",
+    "description": "Query supported instance metrics as raw structured datapoints from the QCE/LIGHTHOUSE namespace. Each metric carries its own supported periods and the tool narrows Period accordingly; an indicator that exceeds its queryable span or is rejected by the monitor API is reported in failures while the remaining indicators still return data. Do not retry a failed indicator, and do not read failures as instance health.",
     "service": "monitor",
     "version": "2018-07-24",
     "action": "GetMonitorData",

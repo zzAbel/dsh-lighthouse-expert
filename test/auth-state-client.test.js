@@ -192,7 +192,7 @@ test('reduced-motion demo shows three local results without contacting the host'
   );
   assert.match(JSON.stringify(showcase.render()), /广州 3 台、上海 1 台/);
   byText('监控与流量').props.onClick();
-  assert.match(JSON.stringify(showcase.render()), /62%.*3\.2 Mbps/);
+  assert.match(JSON.stringify(showcase.render()), /62%.*3\.2 MBytes\/s/);
   byText('远程排障').props.onClick();
   assert.match(JSON.stringify(showcase.render()), /95%/);
   byText('域名解析').props.onClick();

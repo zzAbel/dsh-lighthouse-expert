@@ -217,7 +217,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       'showcase.inventory.reply': '示例中广州 3 台、上海 1 台，其中 1 台已关机。试试按状态筛选。',
       'showcase.monitor': '监控与流量',
       'showcase.monitor.prompt': 'web-01 最近 24 小时的 CPU 和出带宽怎么样？',
-      'showcase.monitor.reply': '示例中 CPU 利用率峰值为 62%，公网出带宽峰值为 3.2 Mbps。可切换指标查看趋势。',
+      'showcase.monitor.reply': '示例中 CPU 利用率峰值为 62%，公网出带宽峰值为 3.2 MBytes/s。可切换指标查看趋势。',
       'showcase.diagnose': '远程排障',
       'showcase.diagnose.prompt': 'web-01 有点慢，帮我看看磁盘和端口。',
       'showcase.diagnose.reply': '示例中根分区使用率 95%，80 端口由 nginx 正常监听；建议先清理 /var/log。',
@@ -370,7 +370,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
         'The sample has 3 instances in Guangzhou and 1 in Shanghai, with 1 stopped. Try filtering by status.',
       'showcase.monitor': 'Monitoring',
       'showcase.monitor.prompt': 'How were CPU and outbound bandwidth for web-01 in the last 24 hours?',
-      'showcase.monitor.reply': 'Sample peaks: CPU 62%, outbound bandwidth 3.2 Mbps. Switch metrics to compare trends.',
+      'showcase.monitor.reply': 'Sample peaks: CPU 62%, outbound bandwidth 3.2 MBytes/s. Switch metrics to compare trends.',
       'showcase.diagnose': 'Remote diagnosis',
       'showcase.diagnose.prompt': 'web-01 feels slow. Check disk and listening ports.',
       'showcase.diagnose.reply': 'Root usage is 95% and nginx is listening on port 80; clean up /var/log first.',
@@ -2176,7 +2176,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
               period: 300,
               metrics: [
                 { indicator: t('cpu'), unit: '%', dataMap: sampleMetric([18, 31, 24, 42, 62, 38, 26]) },
-                { indicator: t('outbound'), unit: 'Mbps', dataMap: sampleMetric([1.2, 2.1, 1.7, 2.6, 3.2, 1.8, 2.2]) },
+                { indicator: t('outbound'), unit: 'MBytes/s', dataMap: sampleMetric([1.2, 2.1, 1.7, 2.6, 3.2, 1.8, 2.2]) },
               ],
             },
           });

@@ -1,7 +1,7 @@
 import { Ajv } from 'ajv'
 import { setTimeout as delay } from 'node:timers/promises'
 import catalog from './capabilities.json' with { type: 'json' }
-import { monitorPeriod, analyzeMetric } from './monitor-analysis.js'
+import { metricPeriod, analyzeMetric } from './monitor-analysis.js'
 import { McpOperations } from './mcp-operations.js'
 import settings from './alarm-settings.json' with { type: 'json' }
 
@@ -78,20 +78,38 @@ export class CloudRuntime {
     const end = params.EndTime !== undefined ? parseMonitorTime(params.EndTime) : new Date()
     const start = params.StartTime !== undefined ? parseMonitorTime(params.StartTime) : new Date(end.getTime() - 6 * 3600000)
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start || end.getTime() - start.getTime() > 30 * 86400000) throw new Error('INVALID_TIME_RANGE')
-    const period = monitorPeriod(start, end)
+    const capability = catalog.find(c => c.name === 'get_monitor_data')!
     const metrics = []
+    const failures: { indicator: string; code: string; metricName: string; hint: string }[] = []
     for (const indicator of params.Indicators) {
       const definition = analysis[indicator]?.monitorAnalysis
       if (!definition) throw new Error('UNSUPPORTED_INDICATOR')
-      const capability = catalog.find(c => c.name === 'get_monitor_data')!
-      const data = await this.request(capability.service, capability.version, capability.action, params.Region, {
-        Namespace: definition.Namespace, MetricName: definition.MetricName, Period: period,
-        StartTime: start.toISOString(), EndTime: end.toISOString(),
-        Instances: [{ Dimensions: [{ Name: definition.DimensionName, Value: params.InstanceId }] }],
-      }, signal)
-      metrics.push({ indicator, data, ...analyzeMetric(indicator, data, start, end, period) })
+      // QCE/LIGHTHOUSE 各指标的可用粒度不同（CpuUsage / LighthouseOutratio 最长 300s），超出可查跨度时按指标隔离失败。
+      const { period, supported, maxDays } = metricPeriod(definition.MetricName, start, end)
+      if (!supported) {
+        failures.push({ indicator, code: 'UNSUPPORTED_TIME_RANGE', metricName: definition.MetricName,
+          hint: `该指标在 ${period}s 粒度下最多查询 ${maxDays} 天，请缩小时间范围（或改用内存/带宽类指标看长周期趋势）。` })
+        continue
+      }
+      try {
+        const data = await this.request(capability.service, capability.version, capability.action, params.Region, {
+          Namespace: definition.Namespace, MetricName: definition.MetricName, Period: period,
+          StartTime: start.toISOString(), EndTime: end.toISOString(),
+          Instances: [{ Dimensions: [{ Name: definition.DimensionName, Value: params.InstanceId }] }],
+        }, signal)
+        metrics.push({ indicator, data, ...analyzeMetric(indicator, data, start, end, period) })
+      } catch (error) {
+        const code = String((error as { code?: string })?.code ?? 'CLOUD_API_FAILED')
+        // 只有参数被拒（指标/维度不匹配）按指标隔离；鉴权、限频、网络错误属于整体故障，必须抛出。
+        if (code !== 'InvalidParameterValue') throw error
+        failures.push({ indicator, code, metricName: definition.MetricName,
+          hint: '该指标的查询参数被监控接口拒绝，不要用同一指标重复重试；可提示用户到控制台查看，或用 lighthouse_infra_search_apis 调 DescribeBaseMetrics 核对指标名与维度。' })
+      }
     }
-    return { instanceId: params.InstanceId, region: params.Region, metrics, period, startTime: start.toISOString(), endTime: end.toISOString(), note: 'Structured monitoring with MCP units and sampling periods. Missing points are reported, not filled or interpreted as a cause.' }
+    return { instanceId: params.InstanceId, region: params.Region, metrics, failures, startTime: start.toISOString(), endTime: end.toISOString(),
+      note: failures.length
+        ? `部分指标未取到数据（${failures.map(f => f.indicator).join('、')}）；其余指标结果有效。不要重复用失败指标重试，也不要据此判断实例负载或监控异常。`
+        : 'Structured monitoring with MCP units and sampling periods. Missing points are reported, not filled or interpreted as a cause.' }
   }
 
   private async executeCommand(params: Record<string, any>, signal: AbortSignal) {
